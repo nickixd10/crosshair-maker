@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.1
+- New mod icon
+
 ## 1.1.0
 - 9 new presets: Crossroads, Sniper, Circle X, Micro Dot, Target, Square, Triangle, Dashed, Arrow (25 in total)
 - Size slider: make the crosshair smaller or bigger (25% to 400%), also `/crosshair size <percent>`
