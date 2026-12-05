@@ -2,6 +2,7 @@ package com.crosshairmaker.gui;
 
 import com.crosshairmaker.compat.Compat;
 import com.crosshairmaker.config.CmConfig;
+import com.crosshairmaker.config.CustomCrosshairs;
 import com.crosshairmaker.config.Presets;
 import com.crosshairmaker.render.CrosshairHud;
 import com.crosshairmaker.render.CrosshairRaster;
@@ -83,6 +84,7 @@ public class CrosshairScreen extends ScreenBase {
 	private static ColorSlot colorSlot = ColorSlot.MAIN;
 	private static Backdrop backdrop = Backdrop.SKY;
 	private static int mirror = 1; // 0 off, 1 left-right, 2 four-way
+	private static int presetPage;
 
 	private final Screen parent;
 	private final Map<String, CrosshairRaster> presetRasters = new HashMap<>();
@@ -160,26 +162,78 @@ public class CrosshairScreen extends ScreenBase {
 	// ------------------------------------------------------------------ tabs
 
 	private void initPresets(int y0) {
-		List<Presets.Preset> all = Presets.all();
-		int size = 36;
-		for (int i = 0; i < all.size(); i++) {
+		List<Presets.Preset> all = Presets.allWithCustom();
+		int size = 28, cols = 5, perPage = cols * 4;
+		int pages = Math.max(1, (all.size() + perPage - 1) / perPage);
+		presetPage = Math.max(0, Math.min(presetPage, pages - 1));
+		for (int i = presetPage * perPage; i < Math.min(all.size(), (presetPage + 1) * perPage); i++) {
 			Presets.Preset p = all.get(i);
-			int x = left + (i % 4) * (size + 2);
-			int y = y0 + (i / 4) * (size + 2);
+			int slot = i - presetPage * perPage;
+			int x = left + (slot % cols) * (size + 2) + 1;
+			int y = y0 + (slot / cols) * (size + 2);
 			PresetTile tile = new PresetTile(x, y, size, p);
-			tile.setTooltip(Tooltip.create(Component.literal(p.isVanilla() ? "Vanilla\nThe normal Minecraft crosshair" : p.name())));
+			String tip = p.isVanilla() ? "Vanilla\nThe normal Minecraft crosshair"
+				: p.id().startsWith(CustomCrosshairs.ID_PREFIX) ? p.name() + "\nYour crosshair (" + p.id().substring(CustomCrosshairs.ID_PREFIX.length()) + ")"
+				: p.name();
+			tile.setTooltip(Tooltip.create(Component.literal(tip)));
 			addRenderableWidget(tile);
 		}
+		int y = y0 + 4 * (size + 2) + 2;
+		final int pageCount = pages;
+		Button prev = Button.builder(Component.literal("<"), b -> {
+			presetPage--;
+			rebuildWidgets();
+		}).bounds(left, y, 20, 20).tooltip(Tooltip.create(Component.literal("Page " + (presetPage + 1) + " of " + pages))).build();
+		prev.active = presetPage > 0;
+		addRenderableWidget(prev);
+		addRenderableWidget(Button.builder(Component.literal("Save"), b -> {
+			try {
+				CmConfig c = CmConfig.get();
+				c.preset = CustomCrosshairs.save(c);
+				changed();
+				presetPage = pageCount; // jump to the last page, where the new tile is
+				status = "Saved as " + c.preset.substring(CustomCrosshairs.ID_PREFIX.length());
+			} catch (Exception e) {
+				status = "Could not save: " + e.getMessage();
+			}
+			rebuildWidgets();
+		}).bounds(left + 22, y, 52, 20).tooltip(Tooltip.create(Component.literal(
+			"Save your current crosshair as a new tile.\nSaved in config/crosshairmaker/crosshairs"))).build());
+		Button delete = Button.builder(Component.literal("Delete"), b -> {
+			try {
+				String id = CmConfig.get().preset;
+				if (CustomCrosshairs.delete(id)) status = "Deleted " + id.substring(CustomCrosshairs.ID_PREFIX.length());
+				CmConfig.get().preset = "custom";
+				changed();
+			} catch (Exception e) {
+				status = "Could not delete: " + e.getMessage();
+			}
+			rebuildWidgets();
+		}).bounds(left + 76, y, 52, 20).tooltip(Tooltip.create(Component.literal("Delete the selected saved crosshair.\n(Your .png images are never deleted.)"))).build();
+		delete.active = CustomCrosshairs.isDeletable(CmConfig.get().preset);
+		addRenderableWidget(delete);
+		Button next = Button.builder(Component.literal(">"), b -> {
+			presetPage++;
+			rebuildWidgets();
+		}).bounds(left + 130, y, 20, 20).tooltip(Tooltip.create(Component.literal("Page " + (presetPage + 1) + " of " + pages))).build();
+		next.active = presetPage < pages - 1;
+		addRenderableWidget(next);
 	}
 
 	private void initShape(CmConfig c, int y0) {
 		int x2 = left + HALF + 2;
-		addRenderableWidget(Button.builder(Component.literal("Style: " + ("pixels".equals(c.mode) ? "Pixel art" : "Shape")), b -> {
-			c.mode = "pixels".equals(c.mode) ? "shape" : "pixels";
+		String style = switch (c.mode) {
+			case "pixels" -> "Pixel art";
+			case "image" -> "Image";
+			default -> "Shape";
+		};
+		addRenderableWidget(Button.builder(Component.literal("Style: " + style), b -> {
+			c.mode = "shape".equals(c.mode) ? "pixels" : "shape";
 			changed();
 			rebuildWidgets();
-		}).bounds(left, y0, COLUMN, 20).tooltip(Tooltip.create(Component.literal(
-			"Shape: built from the settings below.\nPixel art: drawn in the Pixel Art tab."))).build());
+		}).bounds(left, y0, HALF, 20).tooltip(Tooltip.create(Component.literal(
+			"Shape: built from the settings below.\nPixel art: drawn in the Pixel Art tab.\nImage: one of your own .png files."))).build());
+		addRenderableWidget(sizeSlider(c, x2, y0, HALF));
 
 		String[] names = {"Up", "Down", "Left", "Right"};
 		for (int i = 0; i < 4; i++) {
@@ -336,12 +390,7 @@ public class CrosshairScreen extends ScreenBase {
 
 	private void initExtras(CmConfig c, int y0) {
 		int y = y0;
-		addRenderableWidget(Button.builder(Component.literal(sizeLabel(c.scale)), b -> {
-			c.scale = (c.scale + 1) % 9;
-			changed();
-			b.setMessage(Component.literal(sizeLabel(c.scale)));
-		}).bounds(left, y, COLUMN, 20).tooltip(Tooltip.create(Component.literal(
-			"Auto: grows with your GUI scale, like the vanilla crosshair.\nOr a fixed number of screen pixels per crosshair pixel."))).build());
+		addRenderableWidget(sizeSlider(c, left, y, COLUMN));
 		y += ROW;
 		addRenderableWidget(toggle(left, y, COLUMN, "Dynamic gap", c.dynamicGap,
 			"The arms move apart while you walk, sprint or jump", v -> c.dynamicGap = v));
@@ -369,9 +418,20 @@ public class CrosshairScreen extends ScreenBase {
 			}
 		}).bounds(left + HALF + 2, y, HALF, 20).tooltip(Tooltip.create(Component.literal("Load a crosshair code from the clipboard."))).build());
 		y += ROW;
+		addRenderableWidget(Button.builder(Component.literal("Open folder"), b -> {
+			CustomCrosshairs.reload();
+			Compat.openFolder(CustomCrosshairs.folder());
+		}).bounds(left, y, HALF, 20).tooltip(Tooltip.create(Component.literal(
+			"Put your own .png crosshairs here (up to 64 x 64, transparent background), then press Reload."))).build());
+		addRenderableWidget(Button.builder(Component.literal("Reload"), b -> {
+			CustomCrosshairs.reload();
+			status = CustomCrosshairs.list().size() + " own crosshair(s) found.";
+			changed();
+		}).bounds(left + HALF + 2, y, HALF, 20).tooltip(Tooltip.create(Component.literal("Look for new files in the crosshairs folder."))).build());
+		y += ROW;
 		addRenderableWidget(new Label(left, y, COLUMN, 30, p -> {
-			p.text(status, left, y0 + ROW * 5 + 4, 0xFFFFFF80);
-			p.text("Command: /crosshair", left, y0 + ROW * 5 + 18, 0xFFA0A0A0);
+			p.text(status, left, y0 + ROW * 6 + 2, 0xFFFFFF80);
+			p.text("Command: /crosshair", left, y0 + ROW * 6 + 14, 0xFFA0A0A0);
 		}));
 	}
 
@@ -389,8 +449,14 @@ public class CrosshairScreen extends ScreenBase {
 		return Component.literal(name + ": ").append(Component.literal(on ? "ON" : "OFF").withStyle(on ? ChatFormatting.GREEN : ChatFormatting.RED));
 	}
 
-	private static String sizeLabel(int scale) {
-		return scale == 0 ? "Size: Auto (GUI scale)" : "Size: " + scale + " px per pixel";
+	private static IntSlider sizeSlider(CmConfig c, int x, int y, int w) {
+		IntSlider s = new IntSlider(x, y, w, "Size", CmConfig.MIN_SIZE / 25, CmConfig.MAX_SIZE / 25, Math.round(c.size / 25f),
+			v -> (v * 25) + "%", v -> {
+				c.size = v * 25;
+				changed();
+			});
+		s.setTooltip(Tooltip.create(Component.literal("Make the crosshair smaller or bigger.\n100% = normal (follows your GUI scale).")));
+		return s;
 	}
 
 	private static boolean arm(CmConfig c, int i) {
@@ -569,7 +635,8 @@ public class CrosshairScreen extends ScreenBase {
 			boolean aim = c.targetColorEnabled && contains(mouseX, mouseY);
 			CrosshairRaster r = CrosshairHud.raster(c, 0);
 			int cell = Math.max(1, Math.min(8, (Math.min(w, h) - 16) / r.size));
-			CrosshairHud.draw(p, r, cx, cy, cell, aim ? c.targetColor : c.color, c, hitAge);
+			CrosshairHud.draw(p, r, cx, cy, cell, aim ? c.targetColor : c.color, !aim, c, hitAge);
+			if (c.size != 100) p.text("Size " + c.size + "%", x + 4, y + 4, 0xFFFFFFFF);
 			p.text(cell + "x", x + w - 4 - p.textWidth(cell + "x"), y + h - 12, 0xFFFFFFFF);
 			if (aim) p.text("Aim color", x + 4, y + h - 12, 0xFFFFFFFF);
 		}
@@ -596,7 +663,6 @@ public class CrosshairScreen extends ScreenBase {
 			if (preset.isVanilla()) {
 				p.fill(cx, cy - 7, cx + 1, cy + 8, 0xFFE0E0E0);
 				p.fill(cx - 7, cy, cx + 8, cy + 1, 0xFFE0E0E0);
-				p.text("MC", x + 4, y + s - 12, 0xFFA0A0A0);
 			} else {
 				CrosshairRaster r = presetRasters.computeIfAbsent(preset.id(), id -> CrosshairRaster.build(preset.look(), 0));
 				paintCrosshair(p, r, cx, cy, s - 8, 3, preset.look(), preset.look().color, -1);

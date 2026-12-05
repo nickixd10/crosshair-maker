@@ -5,6 +5,8 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.util.Util;
+import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.Difficulty;
@@ -34,6 +36,11 @@ public final class Compat {
 
 	public static <T> RequiredArgumentBuilder<FabricClientCommandSource, T> argument(String name, ArgumentType<T> type) {
 		return ClientCommandManager.argument(name, type);
+	}
+
+	/** Opens a folder in the file manager. */
+	public static void openFolder(Path path) {
+		Util.getPlatform().openPath(path);
 	}
 
 	/** True while a loading overlay (resource reload) covers the screen. */

@@ -1,6 +1,8 @@
 package com.crosshairmaker.config;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
 /** The built-in crosshairs. Picking one copies its look into the current settings. */
@@ -112,18 +114,73 @@ public final class Presets {
 			".....#...#.....",
 			"......#.#......",
 			".......#.......",
-			".......#.......")
+			".......#......."),
+		shape("crossroads", "Crossroads", c -> {
+			c.armLength = 5;
+			c.thickness = 3;
+			c.gap = 0;
+			c.dot = true;
+			c.dotSize = 3;
+			c.color = 0xFFFF6B81;
+		}),
+		shape("sniper", "Sniper", c -> {
+			c.armLength = 6;
+			c.gap = 2;
+			c.circle = true;
+			c.circleRadius = 5;
+			c.outline = 0;
+			c.color = 0xFFFF3030;
+		}),
+		shape("circle_x", "Circle X", c -> {
+			c.diagonal = true;
+			c.armLength = 3;
+			c.gap = 1;
+			c.circle = true;
+			c.circleRadius = 7;
+		}),
+		shape("micro", "Micro Dot", c -> {
+			arms(c, false);
+			c.dot = true;
+			c.dotSize = 1;
+			c.color = 0xFFFFFFFF;
+		}),
+		drawn("target", "Target", 0xFFFF4A4A, (x, y) -> {
+			double d = Math.sqrt(x * x + y * y);
+			return Math.abs(d - 6) < 0.5 || Math.abs(d - 3) < 0.5 || (x == 0 && y == 0);
+		}),
+		drawn("square", "Square", 0xFF7CFFB2, (x, y) -> Math.max(Math.abs(x), Math.abs(y)) == 4 || (x == 0 && y == 0)),
+		drawn("triangle", "Triangle", 0xFFFFD040, (x, y) -> {
+			if (x == 0 && y == 0) return true;
+			if (y < -4 || y > 4) return false;
+			int halfWidth = (y + 4) * 5 / 8;
+			return y == 4 ? Math.abs(x) <= 5 : Math.abs(x) == halfWidth;
+		}),
+		drawn("dashed", "Dashed", 0xFFFFFFFF, (x, y) -> {
+			int ax = Math.abs(x), ay = Math.abs(y);
+			boolean dash = (ay == 2 || ay == 3 || ay == 5 || ay == 6);
+			boolean dashX = (ax == 2 || ax == 3 || ax == 5 || ax == 6);
+			return (x == 0 && y == 0) || (x == 0 && dash) || (y == 0 && dashX);
+		}),
+		drawn("arrow", "Arrow", 0xFF60C8FF, (x, y) -> Math.abs(x) <= 4 && y == -Math.abs(x) - 1 || (x == 0 && y == 0))
 	);
 
 	private Presets() {}
 
+	/** The built-in presets. */
 	public static List<Preset> all() {
 		return ALL;
 	}
 
+	/** Built-in presets, then the player's own crosshairs. */
+	public static List<Preset> allWithCustom() {
+		List<Preset> l = new ArrayList<>(ALL);
+		l.addAll(CustomCrosshairs.list());
+		return l;
+	}
+
 	public static Preset byId(String id) {
 		for (Preset p : ALL) if (p.id().equalsIgnoreCase(id)) return p;
-		return null;
+		return CustomCrosshairs.byId(id);
 	}
 
 	/** Applies a preset to the live settings (does not save). */
@@ -159,6 +216,20 @@ public final class Presets {
 		for (int i = 0; i < rows.length; i++) grid[top + i] = rows[i];
 		c.pixels = grid;
 		// a matching shape, used if the user switches to shape mode
+		c.armLength = 3;
+		return new Preset(id, name, c.sanitize());
+	}
+
+	/** Pixel art made from a rule on the offset (x, y) from the center. */
+	private static Preset drawn(String id, String name, int color, BiPredicate<Integer, Integer> on) {
+		CmConfig c = new CmConfig();
+		c.preset = id;
+		c.mode = "pixels";
+		c.color = color;
+		int h = CmConfig.GRID / 2;
+		for (int y = 0; y < CmConfig.GRID; y++)
+			for (int x = 0; x < CmConfig.GRID; x++)
+				c.setPixel(x, y, on.test(x - h, y - h));
 		c.armLength = 3;
 		return new Preset(id, name, c.sanitize());
 	}

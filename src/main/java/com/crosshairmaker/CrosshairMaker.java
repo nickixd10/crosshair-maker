@@ -3,6 +3,7 @@ package com.crosshairmaker;
 import com.crosshairmaker.command.CmCommands;
 import com.crosshairmaker.compat.Compat;
 import com.crosshairmaker.config.CmConfig;
+import com.crosshairmaker.config.CustomCrosshairs;
 import com.crosshairmaker.render.CrosshairHud;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -22,6 +23,7 @@ public final class CrosshairMaker implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		CmConfig.load();
+		CustomCrosshairs.reload();
 
 		boolean selfTest = SelfTest.enabled();
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {

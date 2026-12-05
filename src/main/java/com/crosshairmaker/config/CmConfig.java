@@ -18,6 +18,7 @@ import net.fabricmc.loader.api.FabricLoader;
  */
 public final class CmConfig {
 	public static final int GRID = 15;
+	public static final int MIN_SIZE = 25, MAX_SIZE = 400;
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Gson COMPACT = new Gson();
 	private static final String CODE_PREFIX = "CM1:";
@@ -28,12 +29,14 @@ public final class CmConfig {
 
 	// --- general
 	public boolean enabled = true;
-	/** "shape" (built from the settings below) or "pixels" (drawn in the pixel editor). */
+	/** "shape" (built from the settings below), "pixels" (drawn in the pixel editor) or "image" (a PNG file). */
 	public String mode = "shape";
 	/** Id of the last preset picked (only informative). */
 	public String preset = "classic";
-	/** 0 = follow the GUI scale; 1..8 = size of one crosshair pixel in screen pixels. */
-	public int scale = 0;
+	/** Size in percent of the normal size (which follows the GUI scale). */
+	public int size = 100;
+	/** File name in the crosshairs folder, used when mode is "image". */
+	public String image = "";
 
 	// --- shape
 	public boolean armTop = true, armBottom = true, armLeft = true, armRight = true;
@@ -117,8 +120,9 @@ public final class CmConfig {
 
 	/** Keeps every number in a range the editor can show. */
 	public CmConfig sanitize() {
-		if (!"pixels".equals(mode)) mode = "shape";
-		scale = clamp(scale, 0, 8);
+		if (!"pixels".equals(mode) && !"image".equals(mode)) mode = "shape";
+		if (image == null) image = "";
+		size = clamp(size, MIN_SIZE, MAX_SIZE);
 		armLength = clamp(armLength, 0, 20);
 		thickness = clamp(thickness, 1, 6);
 		gap = clamp(gap, 0, 15);
@@ -164,7 +168,7 @@ public final class CmConfig {
 	/** Copies the look (not on/off and size settings) of another config into this one. */
 	public void copyLookFrom(CmConfig other) {
 		boolean keepEnabled = enabled;
-		int keepScale = scale;
+		int keepSize = size;
 		boolean keepHit = hitMarker, keepTarget = targetColorEnabled, keepDynamic = dynamicGap;
 		CmConfig c = other.copy();
 		for (var f : CmConfig.class.getDeclaredFields()) {
@@ -176,7 +180,7 @@ public final class CmConfig {
 			}
 		}
 		enabled = keepEnabled;
-		scale = keepScale;
+		size = keepSize;
 		hitMarker = keepHit;
 		targetColorEnabled = keepTarget;
 		dynamicGap = keepDynamic;

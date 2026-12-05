@@ -4,10 +4,13 @@ import static com.crosshairmaker.compat.Compat.argument;
 import static com.crosshairmaker.compat.Compat.literal;
 
 import com.crosshairmaker.CrosshairMaker;
+import com.crosshairmaker.compat.Compat;
 import com.crosshairmaker.config.CmConfig;
+import com.crosshairmaker.config.CustomCrosshairs;
 import com.crosshairmaker.config.Presets;
 import com.crosshairmaker.gui.CrosshairScreen;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
@@ -36,13 +39,13 @@ public final class CmCommands {
 				}))
 				.then(literal("presets").executes(ctx -> {
 					StringBuilder sb = new StringBuilder();
-					for (Presets.Preset p : Presets.all()) sb.append(sb.isEmpty() ? "" : ", ").append(p.id());
+					for (Presets.Preset p : Presets.allWithCustom()) sb.append(sb.isEmpty() ? "" : ", ").append(p.id());
 					ok(ctx, "Presets: " + sb);
 					return 1;
 				}))
-				.then(literal("preset").then(argument("name", StringArgumentType.word())
+				.then(literal("preset").then(argument("name", StringArgumentType.string())
 					.suggests((ctx, b) -> {
-						for (Presets.Preset p : Presets.all()) if (p.id().startsWith(b.getRemainingLowerCase())) b.suggest(p.id());
+						for (Presets.Preset p : Presets.allWithCustom()) if (p.id().toLowerCase(java.util.Locale.ROOT).startsWith(b.getRemainingLowerCase())) b.suggest(StringArgumentType.escapeIfRequired(p.id()));
 						return b.buildFuture();
 					})
 					.executes(ctx -> {
@@ -72,7 +75,32 @@ public final class CmCommands {
 				}))
 				.then(literal("reload").executes(ctx -> {
 					CmConfig.load();
-					ok(ctx, "Reloaded " + CmConfig.file().getFileName() + ".");
+					CustomCrosshairs.reload();
+					ok(ctx, "Reloaded the settings and " + CustomCrosshairs.list().size() + " own crosshair(s).");
+					return 1;
+				}))
+				.then(literal("size").then(argument("percent", IntegerArgumentType.integer(CmConfig.MIN_SIZE, CmConfig.MAX_SIZE)).executes(ctx -> {
+					CmConfig.get().size = IntegerArgumentType.getInteger(ctx, "percent");
+					CmConfig.save();
+					ok(ctx, "Crosshair size set to " + CmConfig.get().size + "%.");
+					return 1;
+				})))
+				.then(literal("save").executes(ctx -> {
+					try {
+						CmConfig c = CmConfig.get();
+						c.preset = CustomCrosshairs.save(c);
+						CmConfig.save();
+						ok(ctx, "Saved as " + c.preset.substring(CustomCrosshairs.ID_PREFIX.length()) + ".");
+						return 1;
+					} catch (Exception e) {
+						warn(ctx, "Could not save: " + e.getMessage());
+						return 0;
+					}
+				}))
+				.then(literal("folder").executes(ctx -> {
+					CustomCrosshairs.reload();
+					Compat.openFolder(CustomCrosshairs.folder());
+					ok(ctx, "Opened " + CustomCrosshairs.folder());
 					return 1;
 				}))
 			);
@@ -99,6 +127,9 @@ public final class CmCommands {
 			"/crosshair toggle - switch between your crosshair and vanilla",
 			"/crosshair export - copy a share code to the clipboard",
 			"/crosshair import [code] - load a share code (or the clipboard)",
+			"/crosshair size <25-400> - make it smaller or bigger (percent)",
+			"/crosshair save - save your crosshair as a new tile",
+			"/crosshair folder - open the folder for your own .png crosshairs",
 			"/crosshair reset  /crosshair reload"
 		};
 		for (String l : lines) ctx.getSource().sendFeedback(Component.literal(l).withStyle(ChatFormatting.GRAY));

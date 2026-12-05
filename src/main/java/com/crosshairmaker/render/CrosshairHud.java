@@ -46,14 +46,16 @@ public final class CrosshairHud {
 		boolean hit = c.hitMarker && hitAge >= 0 && hitAge < HIT_MARKER_MS;
 		int main = applyOpacity(targeting ? c.targetColor : c.color, 1f);
 
-		if (c.scale <= 0) {
-			draw(p, r, (guiWidth - 1) / 2, (guiHeight - 1) / 2, 1, main, c, hit ? hitAge : -1);
+		double guiScale = (double) mc.getWindow().getGuiScale();
+		// one crosshair pixel = this many screen pixels (a whole number, so lines stay sharp)
+		int cellPixels = Math.max(1, (int) Math.round(guiScale * c.size / 100.0));
+		if (cellPixels == Math.round(guiScale)) {
+			draw(p, r, (guiWidth - 1) / 2, (guiHeight - 1) / 2, 1, main, !targeting, c, hit ? hitAge : -1);
 		} else {
-			double guiScale = (double) mc.getWindow().getGuiScale();
-			p.pushScale((float) (c.scale / guiScale));
-			int w = mc.getWindow().getWidth() / c.scale;
-			int h = mc.getWindow().getHeight() / c.scale;
-			draw(p, r, (w - 1) / 2, (h - 1) / 2, 1, main, c, hit ? hitAge : -1);
+			p.pushScale((float) (cellPixels / guiScale));
+			int w = mc.getWindow().getWidth() / cellPixels;
+			int h = mc.getWindow().getHeight() / cellPixels;
+			draw(p, r, (w - 1) / 2, (h - 1) / 2, 1, main, !targeting, c, hit ? hitAge : -1);
 			p.pop();
 		}
 		drawCount++;
@@ -64,7 +66,12 @@ public final class CrosshairHud {
 
 	/** Draws a crosshair (and hit marker if hitAge >= 0) centered on cx, cy. */
 	public static void draw(Painter p, CrosshairRaster r, int cx, int cy, int cell, int mainColor, CmConfig c, long hitAge) {
-		r.draw(p, cx, cy, cell, mainColor, c.outlineColor);
+		draw(p, r, cx, cy, cell, mainColor, true, c, hitAge);
+	}
+
+	/** @param ownColors false to draw an image crosshair in mainColor (aim color) */
+	public static void draw(Painter p, CrosshairRaster r, int cx, int cy, int cell, int mainColor, boolean ownColors, CmConfig c, long hitAge) {
+		r.draw(p, cx, cy, cell, mainColor, c.outlineColor, ownColors);
 		if (hitAge >= 0) drawHitMarker(p, cx, cy, cell, r.half, c, hitAge);
 	}
 

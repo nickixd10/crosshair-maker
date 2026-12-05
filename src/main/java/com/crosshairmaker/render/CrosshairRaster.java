@@ -1,6 +1,7 @@
 package com.crosshairmaker.render;
 
 import com.crosshairmaker.config.CmConfig;
+import com.crosshairmaker.config.CustomCrosshairs;
 
 /**
  * A crosshair turned into a square grid of pixels (cells), centered on the middle cell.
@@ -14,6 +15,8 @@ public final class CrosshairRaster {
 	/** Index of the center cell (size / 2). */
 	public final int half;
 	private final byte[] cells;
+	/** Own color of each cell (images), 0 = use the crosshair color. Null for shapes and pixel art. */
+	private int[] colors;
 
 	private CrosshairRaster(int half) {
 		this.half = half;
@@ -47,6 +50,10 @@ public final class CrosshairRaster {
 	 * @param extraGap extra distance of the arms from the center (dynamic gap)
 	 */
 	public static CrosshairRaster build(CmConfig c, int extraGap) {
+		if ("image".equals(c.mode)) {
+			CustomCrosshairs.Image img = CustomCrosshairs.image(c.image);
+			if (img != null) return fromImage(img, c.outline);
+		}
 		boolean pixels = "pixels".equals(c.mode);
 		int gap = c.gap + extraGap;
 		int extent;
@@ -70,6 +77,23 @@ public final class CrosshairRaster {
 					if (inShape(c, gap, x, y)) r.set(x, y, MAIN);
 		}
 		if (c.outline > 0) r.addOutline(c.outline);
+		return r;
+	}
+
+	private static CrosshairRaster fromImage(CustomCrosshairs.Image img, int outline) {
+		int w = img.width(), h = img.height();
+		CrosshairRaster r = new CrosshairRaster(Math.max(w, h) / 2 + 1 + outline);
+		r.colors = new int[r.size * r.size];
+		for (int y = 0; y < h; y++) {
+			for (int x = 0; x < w; x++) {
+				int argb = img.argb()[y * w + x];
+				if ((argb >>> 24) < 128) continue;
+				int dx = x - w / 2, dy = y - h / 2;
+				r.set(dx, dy, MAIN);
+				r.colors[(dy + r.half) * r.size + dx + r.half] = argb;
+			}
+		}
+		if (outline > 0) r.addOutline(outline);
 		return r;
 	}
 
@@ -135,20 +159,28 @@ public final class CrosshairRaster {
 
 	/**
 	 * Draws the raster with its center cell at (cx, cy), each cell cellSize x cellSize.
+	 * @param ownColors draw images in their own colors (false: everything in mainColor)
 	 */
-	public void draw(Painter p, int cx, int cy, int cellSize, int mainColor, int outlineColor) {
+	public void draw(Painter p, int cx, int cy, int cellSize, int mainColor, int outlineColor, boolean ownColors) {
 		int left = cx - half * cellSize, top = cy - half * cellSize;
 		for (int y = 0; y < size; y++) {
 			int x = 0;
 			while (x < size) {
-				byte v = cells[y * size + x];
 				int start = x;
-				while (x < size && cells[y * size + x] == v) x++;
-				if (v == EMPTY) continue;
-				int color = v == MAIN ? mainColor : outlineColor;
+				int color = colorAt(x, y, mainColor, outlineColor, ownColors);
+				while (x < size && colorAt(x, y, mainColor, outlineColor, ownColors) == color) x++;
 				if ((color >>> 24) == 0) continue;
 				p.fill(left + start * cellSize, top + y * cellSize, left + x * cellSize, top + (y + 1) * cellSize, color);
 			}
 		}
+	}
+
+	private int colorAt(int x, int y, int mainColor, int outlineColor, boolean ownColors) {
+		int i = y * size + x;
+		return switch (cells[i]) {
+			case MAIN -> ownColors && colors != null && colors[i] != 0 ? colors[i] : mainColor;
+			case OUTLINE -> outlineColor;
+			default -> 0;
+		};
 	}
 }

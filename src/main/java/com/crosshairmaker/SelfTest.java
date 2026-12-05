@@ -2,6 +2,7 @@ package com.crosshairmaker;
 
 import com.crosshairmaker.compat.Compat;
 import com.crosshairmaker.config.CmConfig;
+import com.crosshairmaker.config.CustomCrosshairs;
 import com.crosshairmaker.config.Presets;
 import com.crosshairmaker.gui.CrosshairScreen;
 import com.crosshairmaker.render.CrosshairHud;
@@ -106,13 +107,36 @@ public final class SelfTest {
 			CmConfig other = CmConfig.fromCode(c.toCode());
 			report("share code round trip", other != null && other.toCode().equals(c.toCode()));
 			report("bad share code rejected", CmConfig.fromCode("hello") == null && CmConfig.fromCode("CM1:%%%") == null);
-			c.scale = 3;
+			Presets.apply(Presets.byId("classic"));
+			c.size = 200;
 			CmConfig.changed();
 			CrosshairHud.drawCount = 0;
 		});
-		step(10, () -> {
-			report("fixed pixel size", CrosshairHud.drawCount > 0);
-			c.scale = 0;
+		step(10, () -> report("size 200%", CrosshairHud.drawCount > 0));
+		shot("size_200");
+		step(1, () -> {
+			c.size = 50;
+			CmConfig.changed();
+			CrosshairHud.drawCount = 0;
+		});
+		step(10, () -> report("size 50%", CrosshairHud.drawCount > 0));
+		shot("size_50");
+		step(1, () -> {
+			c.size = 100;
+			CmConfig.changed();
+			ownCrosshairs(c);
+		});
+		shot("own_image");
+		step(1, () -> {
+			try {
+				String id = CustomCrosshairs.save(c);
+				report("save own design", CustomCrosshairs.byId(id) != null && CustomCrosshairs.isDeletable(id));
+				report("delete own design", CustomCrosshairs.delete(id) && CustomCrosshairs.byId(id) == null);
+				Files.deleteIfExists(CustomCrosshairs.folder().resolve(TEST_IMAGE));
+				CustomCrosshairs.reload();
+			} catch (IOException e) {
+				report("save/delete own design: " + e, false);
+			}
 			Presets.apply(Presets.byId("competitive"));
 			c.targetColorEnabled = true;
 			c.hitMarker = true;
@@ -165,6 +189,34 @@ public final class SelfTest {
 			System.out.println(failures == 0 ? TAG + "ALL CHECKS PASSED" : TAG + failures + " CHECK(S) FAILED");
 		});
 		step(20, mc::stop);
+	}
+
+	private static final String TEST_IMAGE = "selftest_ring.png";
+
+	/** Writes a small colored PNG into the crosshairs folder and checks it loads and draws. */
+	private static void ownCrosshairs(CmConfig c) {
+		try {
+			java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(15, 15, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+			for (int y = 0; y < 15; y++) {
+				for (int x = 0; x < 15; x++) {
+					double d = Math.sqrt((x - 7) * (x - 7) + (y - 7) * (y - 7));
+					if (Math.abs(d - 5) < 0.6) img.setRGB(x, y, x < 7 ? 0xFFFF4040 : 0xFF40A0FF);
+					if (x == 7 && y == 7) img.setRGB(x, y, 0xFFFFFFFF);
+				}
+			}
+			Files.createDirectories(CustomCrosshairs.folder());
+			javax.imageio.ImageIO.write(img, "png", CustomCrosshairs.folder().resolve(TEST_IMAGE).toFile());
+		} catch (IOException e) {
+			report("write test image: " + e, false);
+			return;
+		}
+		CustomCrosshairs.reload();
+		Presets.Preset p = Presets.byId(CustomCrosshairs.ID_PREFIX + TEST_IMAGE);
+		report("own .png crosshair found", p != null);
+		if (p == null) return;
+		Presets.apply(p);
+		CrosshairRaster r = CrosshairHud.raster(c, 0);
+		report("own .png crosshair drawn", !r.isEmpty() && "image".equals(c.mode));
 	}
 
 	private static void cmd(Minecraft mc, String format, Object... args) {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+- 9 new presets: Crossroads, Sniper, Circle X, Micro Dot, Target, Square, Triangle, Dashed, Arrow (25 in total)
+- Size slider: make the crosshair smaller or bigger (25% to 400%), also `/crosshair size <percent>`
+- Your own crosshairs: put .png images in `config/crosshairmaker/crosshairs/` and they show up as presets, in their own colors
+- Save button: keep your designs as tiles (`/crosshair save`), and delete them again
+- Presets tab now has pages
+- Mod icon (shown in Mod Menu)
+
 ## 1.0.0
 First release.
 - Design your own crosshair: arms (up/down/left/right), length, gap, thickness, straight or diagonal (X) arms, center dot, circle, outline

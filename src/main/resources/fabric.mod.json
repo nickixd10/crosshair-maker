@@ -13,6 +13,7 @@
 		"issues": "https://github.com/nickixd10/crosshair-maker/issues"
 	},
 	"license": "MIT",
+	"icon": "assets/crosshairmaker/icon.png",
 	"environment": "client",
 	"entrypoints": {
 		"client": [
