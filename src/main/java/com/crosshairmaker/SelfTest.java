@@ -1,0 +1,227 @@
+package com.crosshairmaker;
+
+import com.crosshairmaker.compat.Compat;
+import com.crosshairmaker.config.CmConfig;
+import com.crosshairmaker.config.Presets;
+import com.crosshairmaker.gui.CrosshairScreen;
+import com.crosshairmaker.render.CrosshairHud;
+import com.crosshairmaker.render.CrosshairRaster;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Stream;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Developer self-test, only active when the environment variable CM_SELFTEST=1 is set
+ * (never during normal play). It creates a creative world, checks that the mod draws the
+ * crosshair (and leaves vanilla alone when turned off), the aim color and the hit marker, then
+ * shows every preset and every editor tab. Lines "[CM-SELFTEST] SHOT name" tell the test script
+ * when to take a screenshot. Closes the game at the end.
+ */
+public final class SelfTest {
+	private static final String TAG = "[CM-SELFTEST] ";
+	private static final int SHOT_TICKS = 16;
+	private static final float VIEW_PITCH = 25;
+	private static final String[] TAB_PRESETS = {"classic", "scope", "x_cross", "sparkle", "competitive"};
+
+	private static final List<Runnable> steps = new ArrayList<>();
+	private static int wait;
+	private static int ticksInWorld = -1;
+	private static int failures;
+	private static boolean worldRequested;
+	private static int titleTicks;
+
+	private SelfTest() {}
+
+	public static boolean enabled() {
+		return "1".equals(System.getenv("CM_SELFTEST"));
+	}
+
+	public static void tick(Minecraft mc) {
+		if (!worldRequested) {
+			// wait for the title screen, with the startup loading overlay gone
+			if (Compat.currentScreen() == null || Compat.hasOverlay()) {
+				titleTicks = 0;
+				return;
+			}
+			if (++titleTicks < 40) return;
+			worldRequested = true;
+			mc.options.pauseOnLostFocus = false;
+			String name = "crosshairmaker-selftest";
+			deleteWorld(mc.gameDirectory.toPath().resolve("saves").resolve(name));
+			Compat.createTestWorld(name, 8_675_309L);
+			return;
+		}
+		if (ticksInWorld < 0) {
+			if (mc.player == null || mc.level == null || Compat.currentScreen() != null) return;
+			ticksInWorld = 0;
+			plan(mc);
+		}
+		ticksInWorld++;
+		if (wait > 0) {
+			wait--;
+			return;
+		}
+		if (!steps.isEmpty()) steps.remove(0).run();
+	}
+
+	private static void plan(Minecraft mc) {
+		CmConfig c = CmConfig.get();
+		step(100, () -> {
+			cmd(mc, "time set 6000");
+			cmd(mc, "weather clear");
+			fly(mc);
+			cmd(mc, "execute at @s run tp @s ~ ~24 ~");
+			look(mc, VIEW_PITCH);
+			Presets.apply(Presets.byId("classic"));
+			CrosshairHud.drawCount = 0;
+		});
+		step(30, () -> {
+			report("the mod draws the crosshair", CrosshairHud.drawCount > 0);
+			c.enabled = false;
+			CmConfig.changed();
+			CrosshairHud.drawCount = 0;
+		});
+		step(10, () -> report("vanilla crosshair when turned off", CrosshairHud.drawCount == 0));
+		shot("vanilla");
+
+		for (Presets.Preset p : Presets.all()) {
+			if (p.isVanilla()) continue;
+			step(1, () -> {
+				CrosshairRaster r = CrosshairRaster.build(p.look(), 0);
+				report("preset " + p.id() + " is not empty", !r.isEmpty());
+				Presets.apply(p);
+			});
+			shot("preset_" + p.id());
+		}
+
+		step(1, () -> {
+			CmConfig other = CmConfig.fromCode(c.toCode());
+			report("share code round trip", other != null && other.toCode().equals(c.toCode()));
+			report("bad share code rejected", CmConfig.fromCode("hello") == null && CmConfig.fromCode("CM1:%%%") == null);
+			c.scale = 3;
+			CmConfig.changed();
+			CrosshairHud.drawCount = 0;
+		});
+		step(10, () -> {
+			report("fixed pixel size", CrosshairHud.drawCount > 0);
+			c.scale = 0;
+			Presets.apply(Presets.byId("competitive"));
+			c.targetColorEnabled = true;
+			c.hitMarker = true;
+			CmConfig.changed();
+			// land first, so the armor stand ends up next to the player
+			mc.player.getAbilities().flying = false;
+			mc.player.onUpdateAbilities();
+		});
+		step(60, () -> {
+			// a small clear platform, so the armor stand is never hidden in a hill or a tree
+			int x = mc.player.getBlockX(), y = mc.player.getBlockY() + 1, z = mc.player.getBlockZ();
+			cmd(mc, "fill %d %d %d %d %d %d minecraft:air", x - 2, y, z - 2, x + 2, y + 3, z + 5);
+			cmd(mc, "fill %d %d %d %d %d %d minecraft:stone", x - 2, y - 1, z - 2, x + 2, y - 1, z + 5);
+			cmd(mc, "tp @s %d.5 %d %d.5 0 0", x, y, z);
+			cmd(mc, "summon minecraft:armor_stand %d.5 %d %d.5", x, y, z + 3);
+		});
+		step(40, () -> lookAtArmorStand(mc));
+		step(10, () -> {
+			lookAtArmorStand(mc);
+		});
+		step(3, () -> {
+			report("aim color on a target", CrosshairHud.lastTargeting && mc.crosshairPickEntity != null);
+			CrosshairHud.HIT_MARKER_MS = 4000;
+			Entity target = mc.crosshairPickEntity;
+			if (target != null) mc.gameMode.attack(mc.player, target);
+		});
+		step(3, () -> report("hit marker after an attack", CrosshairHud.lastHitMarker));
+		shot("aim_and_hit");
+		step(1, () -> {
+			CrosshairHud.HIT_MARKER_MS = 300;
+			Presets.apply(Presets.byId("classic"));
+			c.targetColorEnabled = false;
+			c.hitMarker = false;
+			CmConfig.changed();
+			look(mc, VIEW_PITCH);
+		});
+
+		for (int i = 0; i < 5; i++) {
+			final int tab = i;
+			step(2, () -> {
+				Presets.apply(Presets.byId(TAB_PRESETS[tab]));
+				Compat.setScreen(CrosshairScreen.onTab(null, tab));
+			});
+			step(8, () -> report("editor tab " + tab + " open", Compat.currentScreen() instanceof CrosshairScreen));
+			shot("editor_" + tab);
+		}
+		step(1, () -> {
+			Compat.setScreen(null);
+			CmConfig.load();
+			System.out.println(failures == 0 ? TAG + "ALL CHECKS PASSED" : TAG + failures + " CHECK(S) FAILED");
+		});
+		step(20, mc::stop);
+	}
+
+	private static void cmd(Minecraft mc, String format, Object... args) {
+		// run on the integrated server directly (works the same on every version)
+		String command = String.format(java.util.Locale.ROOT, format, args).replace("@s", mc.player.getName().getString());
+		var server = mc.getSingleplayerServer();
+		server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command));
+	}
+
+	private static void fly(Minecraft mc) {
+		mc.player.getAbilities().flying = true;
+		mc.player.onUpdateAbilities();
+	}
+
+	private static void lookAtArmorStand(Minecraft mc) {
+		List<ArmorStand> stands = mc.level.getEntitiesOfClass(ArmorStand.class, mc.player.getBoundingBox().inflate(48));
+		if (stands.isEmpty()) return;
+		Vec3 eye = mc.player.getEyePosition();
+		Vec3 to = stands.get(0).position().add(0, 1.2, 0).subtract(eye);
+		mc.player.setYRot((float) (Math.toDegrees(Math.atan2(to.z, to.x)) - 90));
+		mc.player.setXRot((float) -Math.toDegrees(Math.atan2(to.y, Math.sqrt(to.x * to.x + to.z * to.z))));
+	}
+
+	private static void look(Minecraft mc, float pitch) {
+		mc.player.setYRot(0);
+		mc.player.setXRot(pitch);
+	}
+
+	private static void step(int waitBefore, Runnable r) {
+		steps.add(() -> {
+			wait = 0;
+			r.run();
+		});
+		if (waitBefore > 0) {
+			// the wait happens before this step runs
+			Runnable delay = () -> wait = waitBefore;
+			steps.add(steps.size() - 1, delay);
+		}
+	}
+
+	private static void shot(String name) {
+		step(12, () -> System.out.println(TAG + "SHOT " + name));
+		step(SHOT_TICKS, () -> {
+		});
+	}
+
+	private static void report(String name, boolean ok) {
+		if (!ok) failures++;
+		System.out.println(TAG + (ok ? "PASS " : "FAIL ") + name);
+	}
+
+	private static void deleteWorld(Path dir) {
+		if (!Files.exists(dir)) return;
+		try (Stream<Path> files = Files.walk(dir)) {
+			files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+		} catch (IOException e) {
+			throw new RuntimeException(e);
+		}
+	}
+}

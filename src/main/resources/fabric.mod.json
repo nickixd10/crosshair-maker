@@ -1,0 +1,37 @@
+{
+	"schemaVersion": 1,
+	"id": "crosshairmaker",
+	"version": "${version}",
+	"name": "Crosshair Maker",
+	"description": "Design your own crosshair in game: shapes, colors, outline, pixel art editor, 16 presets, target color, hit marker and share codes. Client-side.",
+	"authors": [
+		"nickixd10"
+	],
+	"contact": {
+		"homepage": "https://modrinth.com/mod/crosshair-maker",
+		"sources": "https://github.com/nickixd10/crosshair-maker",
+		"issues": "https://github.com/nickixd10/crosshair-maker/issues"
+	},
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.crosshairmaker.CrosshairMaker"
+		],
+		"modmenu": [
+			"com.crosshairmaker.gui.ModMenuIntegration"
+		]
+	},
+	"mixins": [
+		"crosshairmaker.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.16.0",
+		"minecraft": "${minecraft_range}",
+		"java": ">=${java_version}",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
+	}
+}

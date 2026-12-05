@@ -1,0 +1,29 @@
+pluginManagement {
+	repositories {
+		maven {
+			name = 'Fabric'
+			url = 'https://maven.fabricmc.net/'
+		}
+		mavenCentral()
+		gradlePluginPortal()
+	}
+}
+
+plugins {
+	// Same plugin artifact, two flavours:
+	//  - fabric-loom-remap: Minecraft <= 1.21.11 (obfuscated, remapped with official Mojang names)
+	//  - fabric-loom:       Minecraft 26.1+   (shipped unobfuscated, no remapping needed)
+	id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' apply false
+	id 'net.fabricmc.fabric-loom-remap' version '1.19-SNAPSHOT' apply false
+}
+
+rootProject.name = 'crosshair-maker'
+
+// Every folder in versions/ is one Minecraft target (one jar).
+// To build a single one:  ./gradlew :26.3:build
+file('versions').eachDir { dir ->
+	if (new File(dir, 'gradle.properties').exists()) {
+		include(":${dir.name}")
+		project(":${dir.name}").projectDir = dir
+	}
+}

@@ -1,0 +1,142 @@
+// Shared build logic for every Minecraft target in versions/<mc>/.
+//
+// Where the code of one jar comes from (a later layer replaces a file with the same path):
+//   1. src/main/java                     code shared by every version
+//   2. variants/<name>/java              code shared by a group of versions, listed in
+//                                        shared_variants= in versions/<mc>/gradle.properties
+//   3. versions/<mc>/src/main/java       code for that one version only
+
+subprojects {
+	def obfuscated = project.property('obfuscated').toBoolean()
+	apply plugin: obfuscated ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
+
+	def mc = project.property('minecraft_version')
+	def javaVersion = project.property('java_version') as int
+
+	version = "${rootProject.property('mod_version')}+mc${mc}"
+	group = rootProject.property('maven_group')
+
+	base {
+		archivesName = rootProject.property('archives_base_name')
+	}
+
+	repositories {
+		exclusiveContent {
+			forRepository {
+				maven {
+					name = 'TerraformersMC (Mod Menu)'
+					url = 'https://maven.terraformersmc.com/releases/'
+				}
+			}
+			filter { includeGroup 'com.terraformersmc' }
+		}
+	}
+
+	// Minecraft versions before 1.21.11 call Identifier "ResourceLocation": set
+	// identifier_class=ResourceLocation in their gradle.properties and the name is swapped in
+	// for the shared code.
+	def idClass = project.findProperty('identifier_class') ?: 'Identifier'
+	def variants = (project.findProperty('shared_variants') ?: '').split(',')*.trim().findAll { it }
+	def layers = [rootProject.file('src/main/java')] + variants.collect { rootProject.file("variants/${it}/java") }
+	layers.each { if (!it.directory) throw new GradleException("Missing shared code folder ${it}") }
+	def versionJava = project.file('src/main/java')
+	def preprocess = tasks.register('preprocessSharedSources', Sync) {
+		inputs.property 'identifierClass', idClass
+		inputs.property 'variants', variants.join(',')
+		layers.eachWithIndex { dir, i ->
+			def later = layers.drop(i + 1) + [versionJava]
+			from(dir) {
+				exclude { el -> !el.directory && later.any { new File(it, el.relativePath.pathString).exists() } }
+				if (idClass != 'Identifier') {
+					filter { String line -> line.replaceAll(/\bIdentifier\b/, idClass) }
+				}
+			}
+		}
+		into layout.buildDirectory.dir('preprocessed/main/java')
+	}
+	sourceSets {
+		main {
+			java.srcDirs = [versionJava]
+			java.srcDir(preprocess)
+			resources.srcDirs = [project.file('src/main/resources'), rootProject.file('src/main/resources')]
+		}
+	}
+
+	tasks.named('processResources') {
+		duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+		def props = [
+			version        : project.version,
+			minecraft_range: project.property('minecraft_range'),
+			loader_version : rootProject.property('loader_version'),
+			java_version   : javaVersion,
+			mixin_java     : javaVersion >= 21 ? 21 : 17
+		]
+		inputs.properties props
+		filesMatching(['fabric.mod.json', 'crosshairmaker.mixins.json']) {
+			expand props
+		}
+	}
+
+	loom {
+		mods {
+			crosshairmaker {
+				sourceSet sourceSets.main
+			}
+		}
+		runs {
+			client {
+				runDir = "../../run"
+			}
+		}
+	}
+
+	// In-game self test (see SelfTest.java): CM_SELFTEST=1 ./gradlew :<mc>:runClient
+	if (System.getenv('CM_SELFTEST') == '1') {
+		tasks.matching { it.name == 'runClient' }.configureEach {
+			args '--width', '1280', '--height', '960'
+		}
+	}
+
+	dependencies {
+		minecraft "com.mojang:minecraft:${mc}"
+		if (obfuscated) {
+			mappings loom.officialMojangMappings()
+			modImplementation "net.fabricmc:fabric-loader:${rootProject.property('loader_version')}"
+			modImplementation "net.fabricmc.fabric-api:fabric-api:${project.property('fabric_api_version')}"
+			if (project.hasProperty('modmenu_version')) {
+				modCompileOnly("com.terraformersmc:modmenu:${project.property('modmenu_version')}") { transitive = false }
+			}
+		} else {
+			implementation "net.fabricmc:fabric-loader:${rootProject.property('loader_version')}"
+			implementation "net.fabricmc.fabric-api:fabric-api:${project.property('fabric_api_version')}"
+			if (project.hasProperty('modmenu_version')) {
+				compileOnly("com.terraformersmc:modmenu:${project.property('modmenu_version')}") { transitive = false }
+			}
+		}
+	}
+
+	tasks.withType(JavaCompile).configureEach {
+		options.release = javaVersion
+		options.encoding = 'UTF-8'
+	}
+
+	java {
+		withSourcesJar()
+		sourceCompatibility = JavaVersion.toVersion(javaVersion)
+		targetCompatibility = JavaVersion.toVersion(javaVersion)
+	}
+
+	tasks.named('jar') {
+		from(rootProject.file('LICENSE')) {
+			rename { "${it}_crosshairmaker" }
+		}
+	}
+
+	// Copy the finished jar to <root>/build/libs so all versions end up in one place.
+	def finalJar = obfuscated ? tasks.named('remapJar') : tasks.named('jar')
+	def collect = tasks.register('collectJar', Copy) {
+		from finalJar
+		into rootProject.layout.buildDirectory.dir('libs')
+	}
+	tasks.named('build') { finalizedBy collect }
+}

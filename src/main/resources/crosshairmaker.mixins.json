@@ -1,0 +1,11 @@
+{
+	"required": true,
+	"package": "com.crosshairmaker.mixin",
+	"compatibilityLevel": "JAVA_${mixin_java}",
+	"client": [
+		"CrosshairMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

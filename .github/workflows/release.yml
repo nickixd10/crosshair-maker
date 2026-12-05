@@ -1,0 +1,69 @@
+name: Release
+
+# Runs on every push to main (and by hand from the Actions tab).
+# If the version in gradle.properties has no GitHub Release yet, it builds every
+# Minecraft version and publishes a release "vX.Y.Z" with all the jars attached.
+# So to release an update: bump mod_version in gradle.properties and push.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(grep '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release v$VERSION already exists, nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-java@v4
+        if: steps.version.outputs.exists == 'false'
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.version.outputs.exists == 'false'
+      - name: Build all Minecraft versions
+        if: steps.version.outputs.exists == 'false'
+        run: ./gradlew build
+      - name: Publish GitHub Release
+        if: steps.version.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Crosshair Maker ${{ steps.version.outputs.tag }}
+          body: |
+            Download the jar for your Minecraft version and put it in your `mods` folder together with Fabric API.
+
+            | Minecraft | File |
+            |---|---|
+            | 26.3 | `crosshair-maker-*+mc26.3.jar` |
+            | 26.2 | `crosshair-maker-*+mc26.2.jar` |
+            | 26.1, 26.1.1, 26.1.2 | `crosshair-maker-*+mc26.1.2.jar` |
+            | 1.21.11 | `crosshair-maker-*+mc1.21.11.jar` |
+            | 1.21.9, 1.21.10 | `crosshair-maker-*+mc1.21.10.jar` |
+            | 1.21.6, 1.21.7, 1.21.8 | `crosshair-maker-*+mc1.21.8.jar` |
+            | 1.21.5 | `crosshair-maker-*+mc1.21.5.jar` |
+            | 1.21.4 | `crosshair-maker-*+mc1.21.4.jar` |
+            | 1.21, 1.21.1 | `crosshair-maker-*+mc1.21.1.jar` |
+            | 1.20.5, 1.20.6 | `crosshair-maker-*+mc1.20.6.jar` |
+            | 1.20.3, 1.20.4 | `crosshair-maker-*+mc1.20.4.jar` |
+            | 1.20, 1.20.1 | `crosshair-maker-*+mc1.20.1.jar` |
+
+            See CHANGELOG.md for what's new.
+          files: build/libs/*.jar
