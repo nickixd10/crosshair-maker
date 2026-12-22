@@ -2,6 +2,7 @@ package com.crosshairmaker.render;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 
 /** Minecraft 26.1+: GuiGraphicsExtractor. */
 public final class GfxPainter implements Painter {
@@ -45,5 +46,10 @@ public final class GfxPainter implements Painter {
 	@Override
 	public void pop() {
 		g.pose().popMatrix();
+	}
+
+	@Override
+	public void image(Identifier texture, int x, int y, int w, int h, int u, int v, int uw, int vh, int tw, int th, int argb) {
+		Blit.draw(g, texture, x, y, w, h, u, v, uw, vh, tw, th, argb);
 	}
 }

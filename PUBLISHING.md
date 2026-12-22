@@ -48,7 +48,7 @@ Install JDK 25 (for example from https://adoptium.net), then run `./gradlew buil
    | `...+mc1.20.4.jar` | 1.20.3, 1.20.4 | Fabric | Fabric API (required), Mod Menu (optional) |
    | `...+mc1.20.1.jar` | 1.20, 1.20.1 | Fabric | Fabric API (required), Mod Menu (optional) |
 
-   Version number: e.g. `2.0.0+mc26.3`. Changelog: copy from `CHANGELOG.md`.
+   Version number: e.g. `2.1.0+mc26.3`. Changelog: copy from `CHANGELOG.md`.
 6. Add an icon later (512×512 PNG). Upload the pictures from `docs/screenshots/` in the Gallery tab.
 7. Click **Submit for review**.
 

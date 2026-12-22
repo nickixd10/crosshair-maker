@@ -1,83 +1,82 @@
 package com.crosshairmaker.gui;
 
 import com.crosshairmaker.config.CmConfig;
-import com.crosshairmaker.render.Painter;
+import com.crosshairmaker.glass.Canvas;
+import com.crosshairmaker.glass.Drawing;
+import com.crosshairmaker.glass.Glass;
+import com.crosshairmaker.glass.GlassScreen;
+import com.crosshairmaker.glass.Segments;
+import com.crosshairmaker.glass.Slider;
+import com.crosshairmaker.glass.Style;
+import com.crosshairmaker.glass.Toggle;
+import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
-import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
-import net.minecraft.network.chat.Component;
 
 /** Builds a crosshair from arms, a dot, a ring and an outline. */
 final class ShapePage {
+	private static final float[] PILL = new float[2];
+
 	private ShapePage() {}
 
-	static void build(CrosshairScreen s, int x, int y, int w, int h) {
-		int pad = 47;
-		s.add(new ArmPad(x, y, pad));
-		int rx = x + pad + 8, rw = w - pad - 8, half = (rw - 2) / 2;
-		s.add(FlatButton.text(rx, y, half, 15, "Plus", () -> {
-			CmConfig.get().diagonal = false;
+	static void build(CrosshairScreen s, float x, float y, float w, float h) {
+		h = Math.min(h, 420);
+		float gap = 34, pad = Math.min(h - 44, Math.min(300, w * 0.24f)), cw = (w - pad - gap * 2) / 2;
+		s.add(new Segments(s, x, y, pad, 34, "Kind", List.of("Plus", "X"), 13, 16, PILL, () -> CmConfig.get().diagonal ? 1 : 0, i -> {
+			CmConfig.get().diagonal = i == 1;
 			CrosshairScreen.shapeEdited();
-		}).on(() -> !CmConfig.get().diagonal));
-		s.add(FlatButton.text(rx + half + 2, y, rw - half - 2, 15, "X", () -> {
-			CmConfig.get().diagonal = true;
-			CrosshairScreen.shapeEdited();
-		}).on(() -> CmConfig.get().diagonal));
-		s.add(new SwitchRow(rx, y + 19, rw, 12, "Dot", null, () -> CmConfig.get().dot, v -> {
-			CmConfig.get().dot = v;
-			CrosshairScreen.shapeEdited();
-			s.refresh();
-		}));
-		s.add(new SwitchRow(rx, y + 34, rw, 12, "Ring", null, () -> CmConfig.get().circle, v -> {
-			CmConfig.get().circle = v;
-			CrosshairScreen.shapeEdited();
-			s.refresh();
-		}));
+		}).well());
+		s.add(new ArmPad(s, x, y + 44, pad));
 
-		int gap = Math.max(1, Math.min(4, (h - pad - 8 - 7 * 13 - 3 * 12 - 12) / 7));
-		int row = 13 + gap / 2;
-		int cy = y + pad + 6;
 		CmConfig c = CmConfig.get();
-		cy = heading(s, "Arms", x, cy, w);
-		slider(s, x, cy, w, "Length", 0, 20, () -> CmConfig.get().armLength, String::valueOf, v -> CmConfig.get().armLength = v);
-		slider(s, x, cy + row, w, "Gap", 0, 15, () -> CmConfig.get().gap, String::valueOf, v -> CmConfig.get().gap = v);
-		slider(s, x, cy + row * 2, w, "Thickness", 1, 6, () -> CmConfig.get().thickness, String::valueOf, v -> CmConfig.get().thickness = v);
-		cy = heading(s, "Center", x, cy + row * 3 + gap, w);
-		slider(s, x, cy, w, "Dot size", 1, 6, () -> CmConfig.get().dotSize, String::valueOf, v -> CmConfig.get().dotSize = v).active = c.dot;
-		slider(s, x, cy + row, w, "Ring size", 2, 20, () -> CmConfig.get().circleRadius, String::valueOf, v -> CmConfig.get().circleRadius = v).active = c.circle;
-		slider(s, x, cy + row * 2, w, "Ring width", 1, 4, () -> CmConfig.get().circleThickness, String::valueOf, v -> CmConfig.get().circleThickness = v).active = c.circle;
-		int oy = cy + row * 3 + gap + 1;
-		int labels = labelWidth(w);
-		s.add(new SliderRow(x, oy, w, "Outline", labels, 24, 0, 3, () -> CmConfig.get().outline, v -> v == 0 ? "off" : String.valueOf(v), v -> {
+		float ax = x + pad + gap, step = (h - 38) / 3;
+		slider(s, ax, y, cw, "Length", 0, 20, () -> CmConfig.get().armLength, v -> CmConfig.get().armLength = v, () -> true);
+		slider(s, ax, y + step, cw, "Gap", 0, 15, () -> CmConfig.get().gap, v -> CmConfig.get().gap = v, () -> true);
+		slider(s, ax, y + step * 2, cw, "Thickness", 1, 6, () -> CmConfig.get().thickness, v -> CmConfig.get().thickness = v, () -> true);
+		s.add(new Slider(s, ax, y + step * 3, cw, 38, "Outline", 0, 3, () -> CmConfig.get().outline, v -> v == 0 ? "Off" : String.valueOf(v), v -> {
 			CmConfig.get().outline = v;
 			CrosshairScreen.edited();
 		}));
-		if (!"shape".equals(c.mode) && y + h - oy - 14 >= 9) {
-			s.add(new Picture(x, y + h - 9, w, 9, p ->
-				p.text(Theme.fit(p, "Changing these replaces your drawing", w), x, y + h - 9, Theme.FAINT, false)));
+
+		float bx = ax + cw + gap, th = 42, space = (h - th * 2 - 38 * 3) / 4;
+		s.add(new Toggle(s, bx, y, cw, th, "circle-dot", "Dot", "", () -> CmConfig.get().dot, v -> {
+			CmConfig.get().dot = v;
+			CrosshairScreen.shapeEdited();
+		}));
+		float cy = y + th + space;
+		slider(s, bx, cy, cw, "Dot size", 1, 6, () -> CmConfig.get().dotSize, v -> CmConfig.get().dotSize = v, () -> CmConfig.get().dot);
+		cy += 38 + space;
+		s.add(new Toggle(s, bx, cy, cw, th, "circle", "Ring", "", () -> CmConfig.get().circle, v -> {
+			CmConfig.get().circle = v;
+			CrosshairScreen.shapeEdited();
+		}));
+		cy += th + space;
+		slider(s, bx, cy, cw, "Ring size", 2, 20, () -> CmConfig.get().circleRadius, v -> CmConfig.get().circleRadius = v, () -> CmConfig.get().circle);
+		cy += 38 + space;
+		slider(s, bx, cy, cw, "Ring width", 1, 4, () -> CmConfig.get().circleThickness, v -> CmConfig.get().circleThickness = v, () -> CmConfig.get().circle);
+		float room = s.pageBottom() - y - h;
+		if (!"shape".equals(c.mode) && room > 16) {
+			float ny = y + h + room / 2 + 6;
+			s.add(new Drawing(s, x, ny - 8, w, 16, d -> d.text("Changing something here replaces your drawing.", x, ny, 12, false, GlassScreen.MUTED)));
 		}
 	}
 
-	private static int labelWidth(int w) {
-		return w >= 220 ? 66 : 58;
-	}
-
-	private static int heading(CrosshairScreen s, String text, int x, int y, int w) {
-		s.add(new Picture(x, y, w, 9, p -> Theme.heading(p, text, x, y, w)));
-		return y + 11;
-	}
-
-	private static SliderRow slider(CrosshairScreen s, int x, int y, int w, String label, int min, int max, IntSupplier value, IntFunction<String> format, IntConsumer setter) {
-		return s.add(new SliderRow(x, y, w, label, labelWidth(w), 24, min, max, value, format, v -> {
+	private static void slider(CrosshairScreen s, float x, float y, float w, String label, int min, int max, IntSupplier value, IntConsumer setter, BooleanSupplier works) {
+		s.add(new Slider(s, x, y, w, 38, label, min, max, value, String::valueOf, v -> {
 			setter.accept(v);
 			CrosshairScreen.shapeEdited();
-		}));
+		}).works(works));
 	}
 
 	/** Click the arms to show or hide them; with an X the arms sit in the corners. */
-	private static final class ArmPad extends CanvasButton {
-		ArmPad(int x, int y, int size) {
-			super(x, y, size, size, Component.literal("Arms"));
+	private static final class ArmPad extends Glass {
+		private final float[] lit = new float[5], warm = new float[5];
+
+		ArmPad(GlassScreen s, float x, float y, float size) {
+			super(s, x, y, size, size, "Arms");
+			for (int i = 0; i < 5; i++) lit[i] = get(i) ? 1 : 0;
+			tip("Click a part to show or hide it");
 		}
 
 		private static boolean get(int arm) {
@@ -100,16 +99,16 @@ final class ShapePage {
 				: new int[][]{{1, 0}, {2, 1}, {1, 2}, {0, 1}}[arm];
 		}
 
-		private int armAt(double mouseX, double mouseY) {
-			int col = (int) ((mouseX - getX() - 1) * 3 / (getWidth() - 2)), row = (int) ((mouseY - getY() - 1) * 3 / (getHeight() - 2));
+		private int armAt(float px, float py) {
+			int col = (int) ((px - x) * 3 / w), row = (int) ((py - y) * 3 / h);
 			for (int arm = 0; arm < 5; arm++) if (cell(arm)[0] == col && cell(arm)[1] == row) return arm;
 			return -1;
 		}
 
 		@Override
-		protected void mouseDown(double mouseX, double mouseY) {
+		protected void press(float px, float py) {
 			CmConfig c = CmConfig.get();
-			switch (armAt(mouseX, mouseY)) {
+			switch (armAt(px, py)) {
 				case 0 -> c.armTop = !c.armTop;
 				case 1 -> c.armRight = !c.armRight;
 				case 2 -> c.armBottom = !c.armBottom;
@@ -124,27 +123,22 @@ final class ShapePage {
 		}
 
 		@Override
-		protected void paint(Painter p, int mouseX, int mouseY) {
-			int x = getX(), y = getY(), s = getWidth(), cell = (s - 2) / 3;
-			Theme.well(p, x, y, s, s);
-			int hot = isHovered() ? armAt(mouseX, mouseY) : -1;
-			boolean diagonal = CmConfig.get().diagonal;
+		protected void draw(Canvas c) {
+			c.round(Style.WELL, x, y, w, h, 20);
+			int under = hover() ? armAt(mx(), my()) : -1;
+			float inner = 7, size = (w - inner * 4) / 3;
 			for (int arm = 0; arm < 5; arm++) {
-				int cx = x + 1 + cell(arm)[0] * cell, cy = y + 1 + cell(arm)[1] * cell;
-				Theme.button(p, cx, cy, cell, cell, get(arm) ? Theme.Look.ON : arm == hot ? Theme.Look.HOVER : Theme.Look.NORMAL);
-				int color = get(arm) ? 0xFFFFFFFF : Theme.MUTED;
-				int mx = cx + cell / 2, my = cy + cell / 2 - 1;
-				if (arm == 4) {
-					p.fill(mx - 1, my - 1, mx + 2, my + 2, color);
-				} else if (!diagonal) {
-					boolean vertical = arm % 2 == 0;
-					p.fill(mx - (vertical ? 0 : 3), my - (vertical ? 3 : 0), mx + (vertical ? 1 : 4), my + (vertical ? 4 : 1), color);
-				} else {
-					int dir = arm == 0 || arm == 2 ? -1 : 1;
-					for (int i = -3; i <= 3; i++) p.fill(mx + i, my + i * dir, mx + i + 1, my + i * dir + 1, color);
-				}
+				lit[arm] = screen.approach(lit[arm], get(arm) ? 1 : 0, 16);
+				warm[arm] = screen.approach(warm[arm], arm == under ? 1 : 0, 16);
+				int col = cell(arm)[0], row = cell(arm)[1];
+				float cx = x + inner + col * (size + inner), cy = y + inner + row * (size + inner);
+				c.round(Style.SOFT, Style.SOFT_HOT, warm[arm], cx, cy, size, size, 14);
+				c.alpha(lit[arm]);
+				c.round(Style.PRIMARY, cx, cy, size, size, 14);
+				c.alpha(1);
+				String icon = arm == 4 ? "dot" : CmConfig.get().diagonal ? arm % 2 == 0 ? "slash-up" : "slash-down" : arm % 2 == 0 ? "bar-vertical" : "minus";
+				c.icon(icon, cx + size / 2, cy + size / 2, arm == 4 ? 40 : 24, Canvas.mix(GlassScreen.MUTED, GlassScreen.WHITE, lit[arm]));
 			}
-			Theme.focus(p, this);
 		}
 	}
 }

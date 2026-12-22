@@ -189,7 +189,8 @@ public final class CrosshairRaster {
 		}
 	}
 
-	private int colorAt(int x, int y, int mainColor, int outlineColor, boolean ownColors) {
+	/** The color of a cell of the grid (0 - size), 0 = empty. */
+	public int colorAt(int x, int y, int mainColor, int outlineColor, boolean ownColors) {
 		int i = y * size + x;
 		return switch (cells[i]) {
 			case MAIN -> ownColors && colors != null && colors[i] != 0 ? colors[i] : mainColor;

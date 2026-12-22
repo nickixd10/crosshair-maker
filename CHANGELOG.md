@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0
+- New look: glossy purple glass, over the whole screen
+- Your crosshair is shown big at the top, in one of five new landscapes: plains, cave, snow, Nether and End
+- The library shows every crosshair on its own card, now with search
+- Bigger pages for the shape, the colors and the drawing
+- Save, a random crosshair, the size and undo can be reached from every page
+- Smooth text and icons at every GUI scale
+
 ## 2.0.0
 - Completely new editor in purple: everything in one window, with tabs on the left and a live preview that is always visible
 - 129 new crosshairs (154 in total), in groups: Classic, Rings, Arrows, Shapes, Fun, Colorful and Mine

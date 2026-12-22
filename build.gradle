@@ -97,7 +97,8 @@ subprojects {
 	if (selfTest) {
 		def display = (System.getenv('CM_DISPLAYS') ?: '').split(' ').collect { it.split('=') }.find { it[0] == project.name }
 		tasks.matching { it.name == 'runClient' }.configureEach {
-			args '--width', '1280', '--height', '960'
+			def size = (System.getenv('SELFTEST_SIZE') ?: '1280x960').split('x')
+			args '--width', size[0], '--height', size[1]
 			environment 'CM_VERSION', mc
 			if (display) environment 'DISPLAY', display[1]
 		}

@@ -2,6 +2,7 @@ package com.crosshairmaker.render;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.Identifier;
 
 /** Minecraft 1.20 - 1.21.5: GuiGraphics with a PoseStack. */
 public final class GfxPainter implements Painter {
@@ -45,5 +46,10 @@ public final class GfxPainter implements Painter {
 	@Override
 	public void pop() {
 		g.pose().popPose();
+	}
+
+	@Override
+	public void image(Identifier texture, int x, int y, int w, int h, int u, int v, int uw, int vh, int tw, int th, int argb) {
+		Blit.draw(g, texture, x, y, w, h, u, v, uw, vh, tw, th, argb);
 	}
 }

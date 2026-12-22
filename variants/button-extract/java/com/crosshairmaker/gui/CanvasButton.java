@@ -16,12 +16,16 @@ import net.minecraft.network.chat.Component;
  * Minecraft 26.1 - 26.3 version.
  */
 public abstract class CanvasButton extends Button {
-	/** True between a click on this widget and the release of the button. */
 	private boolean held;
 
 	protected CanvasButton(int x, int y, int width, int height, Component name) {
 		super(x, y, width, height, name, b -> {
 		}, DEFAULT_NARRATION);
+	}
+
+	/** True between a click on this widget and the release of the button. */
+	protected boolean held() {
+		return held;
 	}
 
 	/** Draws the widget. mouseX / mouseY are in GUI coordinates. */

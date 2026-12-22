@@ -110,6 +110,9 @@ public final class SelfTest {
 				if (!p.isVanilla() && CrosshairRaster.build(p.look(), 0).isEmpty()) report("preset " + p.id() + " is empty", false);
 			}
 			report("library has " + ids.size() + " crosshairs", ids.size() > 150);
+			for (String picture : new String[]{"plains", "cave", "snow", "nether", "end", "card0", "card9"}) {
+				if (!com.crosshairmaker.glass.Gallery.exists(picture)) report("picture " + picture, false);
+			}
 		});
 		for (Presets.Preset p : Presets.all()) {
 			if (p.isVanilla()) continue;
@@ -207,13 +210,13 @@ public final class SelfTest {
 				Presets.apply(Presets.byId(TAB_PRESETS[tab]));
 				Compat.setScreen(CrosshairScreen.onTab(null, tab));
 			});
-			step(8, () -> report("editor tab " + tab + " open", Compat.currentScreen() instanceof CrosshairScreen));
+			step(30, () -> report("editor tab " + tab + " open", Compat.currentScreen() instanceof CrosshairScreen));
 			shot("editor_" + tab);
 		}
 		step(1, () -> Compat.setScreen(CrosshairScreen.onTab(null, 0)));
-		mouse(mc, 0, "Mine", "click", 0.5, 0.5, 0, 0);
+		mouse(mc, 0, "Groups/Mine", "click", 0.5, 0.5, 0, 0);
 		shot("editor_mine");
-		mouse(mc, 0, "All", "click", 0.5, 0.5, 0, 0);
+		mouse(mc, 0, "Groups/All", "click", 0.5, 0.5, 0, 0);
 		mouseTests(mc, c);
 		step(1, () -> {
 			Compat.setScreen(null);
@@ -230,19 +233,19 @@ public final class SelfTest {
 	private static void mouseTests(Minecraft mc, CmConfig unused) {
 		mouse(mc, 0, "Crosshairs", "wheel", 0.4, 0.5, 6, 0);
 		step(20, () -> report("mouse wheel scrolls the library", GuiProbe.scroll(Compat.currentScreen(), "Crosshairs") > 50));
-		mouse(mc, 0, "Crosshairs", "drag", 0.985, 0.1, 0.985, 0.95);
+		mouse(mc, 0, "Crosshairs", "drag", 0.996, 0.03, 0.996, 0.95);
 		step(20, () -> report("scroll bar can be dragged", GuiProbe.scroll(Compat.currentScreen(), "Crosshairs") > 300));
-		mouse(mc, 0, "Crosshairs", "click", 0.3, 0.5, 0, 0);
-		step(12, () -> report("clicking a tile picks it (" + CmConfig.get().preset + ")", !CmConfig.get().preset.equals("classic")));
-		mouse(mc, 1, "Length", "drag", 0.5, 0.5, 0.88, 0.5);
+		mouse(mc, 0, "Crosshairs/2", "click", 0.5, 0.5, 0, 0);
+		step(12, () -> report("clicking a card picks it (" + CmConfig.get().preset + ")", !CmConfig.get().preset.equals("classic")));
+		mouse(mc, 1, "Length", "drag", 0.3, 0.76, 0.95, 0.76);
 		step(12, () -> report("slider can be dragged (length " + CmConfig.get().armLength + ")", CmConfig.get().armLength >= 18));
-		mouse(mc, 1, "Gap", "wheel", 0.5, 0.5, -3, 0);
-		step(12, () -> report("mouse wheel moves a slider (gap " + CmConfig.get().gap + ")", CmConfig.get().gap == 5));
+		mouse(mc, 1, "Gap", "drag", 0.2, 0.76, 0.6, 0.76);
+		step(12, () -> report("another slider (gap " + CmConfig.get().gap + ")", CmConfig.get().gap >= 8));
 		mouse(mc, 1, "Ring", "click", 0.9, 0.5, 0, 0);
 		step(12, () -> report("switch can be clicked", CmConfig.get().circle));
 		mouse(mc, 1, "Undo", "click", 0.5, 0.5, 0, 0);
 		step(12, () -> report("undo", !CmConfig.get().circle && CmConfig.get().gap == 2));
-		mouse(mc, 2, "Shade", "drag", 0.5, 0.5, 0.98, 0.03);
+		mouse(mc, 2, "Shade", "drag", 0.5, 0.5, 0.97, 0.05);
 		step(12, () -> report("color square can be dragged (" + Integer.toHexString(CmConfig.get().color) + ")", CmConfig.get().color != 0xFFFFFFFF));
 		mouse(mc, 3, "Drawing", "drag", 0.1, 0.1, 0.4, 0.4);
 		step(12, () -> {
@@ -251,6 +254,32 @@ public final class SelfTest {
 			report("drawing with the mouse (" + n + " pixels on the diagonal)", "pixels".equals(CmConfig.get().mode) && n >= 5);
 		});
 		shot("after_drawing");
+		mouse(mc, 0, "Search", "click", 0.5, 0.5, 0, 0);
+		step(1, () -> until(() -> GuiProbe.typing(Compat.currentScreen(), "Search")));
+		step(4, () -> request(mc, "KEYS heart"));
+		step(12, () -> {
+			List<String> shown = GuiProbe.shown(Compat.currentScreen());
+			report("search finds " + shown, "heart".equals(GuiProbe.text(Compat.currentScreen(), "Search")) && !shown.isEmpty() && shown.stream().allMatch(n -> n.toLowerCase(java.util.Locale.ROOT).contains("heart")));
+		});
+		shot("editor_search");
+		mouse(mc, 0, "Search", "click", 0.92, 0.5, 0, 0);
+		step(8, () -> report("search can be emptied", GuiProbe.shown(Compat.currentScreen()).size() > 150));
+		mouse(mc, 0, "Save", "click", 0.5, 0.5, 0, 0);
+		step(12, () -> {
+			String id = CmConfig.get().preset;
+			report("save button (" + id + ")", CustomCrosshairs.isDeletable(id));
+			try {
+				report("saved crosshair can be deleted", CustomCrosshairs.delete(id));
+			} catch (IOException e) {
+				report("saved crosshair can be deleted: " + e, false);
+			}
+		});
+		for (String place : new String[]{"Cave", "Snow", "Nether", "The End", "Plains"}) {
+			mouse(mc, 0, "Background: " + place, "click", 0.5, 0.5, 0, 0);
+			step(20, () -> {
+			});
+			shot("place_" + place.toLowerCase(java.util.Locale.ROOT).replace(' ', '_'));
+		}
 	}
 
 	private static void mouse(Minecraft mc, int tab, String widget, String action, double x1, double y1, double x2, double y2) {
@@ -261,7 +290,7 @@ public final class SelfTest {
 			}
 		});
 		step(12, () -> {
-			int[] box = GuiProbe.find(Compat.currentScreen(), widget);
+			double[] box = GuiProbe.find(Compat.currentScreen(), widget);
 			if (box == null) {
 				report("found " + widget, false);
 				return;

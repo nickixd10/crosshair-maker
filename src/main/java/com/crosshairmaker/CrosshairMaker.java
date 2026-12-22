@@ -28,6 +28,7 @@ public final class CrosshairMaker implements ClientModInitializer {
 		boolean selfTest = SelfTest.enabled();
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			CrosshairHud.tick(client);
+			com.crosshairmaker.glass.Trash.tick();
 			if (selfTest) SelfTest.tick(client);
 			if (screenToOpen != null) {
 				Compat.setScreen(screenToOpen);

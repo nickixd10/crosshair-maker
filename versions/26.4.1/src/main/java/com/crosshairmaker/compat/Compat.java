@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import com.mojang.blaze3d.Blaze3D;
 import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameType;
@@ -52,5 +53,19 @@ public final class Compat {
 		mc.schedule(() -> mc.createWorldOpenFlows().createFreshLevel(name,
 			new LevelSettings(name, GameType.CREATIVE, new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true, WorldDataConfiguration.DEFAULT),
 			new WorldOptions(seed, false, false), WorldPresets::createNormalWorldDimensions, currentScreen()));
+	}
+
+	/** namespace:path id. */
+	public static Identifier id(String namespace, String path) {
+		return Identifier.fromNamespaceAndPath(namespace, path);
+	}
+
+	/** The mouse in GUI coordinates, more exact than the whole numbers that screens get. */
+	public static double mouseX() {
+		return Minecraft.getInstance().mouseHandler.getScaledXPos(Minecraft.getInstance().getWindow());
+	}
+
+	public static double mouseY() {
+		return Minecraft.getInstance().mouseHandler.getScaledYPos(Minecraft.getInstance().getWindow());
 	}
 }

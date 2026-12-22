@@ -14,7 +14,7 @@
 - **Dynamic gap**: the arms spread while you move or jump
 - **Size**: make it smaller or bigger, from 25% to 400%
 - **Share codes**: copy your crosshair as text and paste a friend's
-- Live preview with different backgrounds
+- **Live preview** in five landscapes, on a glossy purple glass screen
 - Keeps vanilla behavior: hidden in third person and spectator mode, the F3 crosshair and the attack indicator still work
 
 ## How to use

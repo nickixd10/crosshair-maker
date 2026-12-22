@@ -4,167 +4,212 @@ import com.crosshairmaker.compat.Compat;
 import com.crosshairmaker.config.CmConfig;
 import com.crosshairmaker.config.CustomCrosshairs;
 import com.crosshairmaker.config.Presets;
+import com.crosshairmaker.glass.Canvas;
+import com.crosshairmaker.glass.Drawing;
+import com.crosshairmaker.glass.Field;
+import com.crosshairmaker.glass.Gallery;
+import com.crosshairmaker.glass.Glass;
+import com.crosshairmaker.glass.GlassScreen;
+import com.crosshairmaker.glass.Pill;
+import com.crosshairmaker.glass.Segments;
+import com.crosshairmaker.glass.Slider;
+import com.crosshairmaker.glass.Style;
+import com.crosshairmaker.glass.Toggle;
+import com.crosshairmaker.render.CrosshairHud;
+import com.crosshairmaker.render.CrosshairRaster;
 import com.crosshairmaker.render.Painter;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.EditBox;
+import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
- * The crosshair editor: tabs on the left edge of the window, the open page in the middle and a
- * live preview on the right. Each page is its own class (LibraryPage, ShapePage, ...).
+ * The crosshair editor. At the top the crosshair in a landscape, below on a sheet of glass the open
+ * page. Each page is its own class (ShapePage, ColorPage, ...).
  */
-public class CrosshairScreen extends ScreenBase {
-	/** Height of the title strip. */
-	private static final int TITLE = 17;
-	private static final int PAD = 6;
-	private static final long MESSAGE_MS = 3500;
-
-	enum Tab {
-		LIBRARY("Library", Icon.LIBRARY), SHAPE("Shape", Icon.SHAPE), COLORS("Colors", Icon.COLORS),
-		DRAW("Draw", Icon.DRAW), EXTRAS("Extras", Icon.EXTRAS);
-
-		final String label;
-		final Icon icon;
-
-		Tab(String label, Icon icon) {
-			this.label = label;
-			this.icon = icon;
-		}
-	}
+public class CrosshairScreen extends GlassScreen {
+	private static final int LIBRARY = 0, SHAPE = 1, COLORS = 2, DRAW = 3, EXTRAS = 4;
+	private static final List<String> TABS = List.of("Library", "Shape", "Colors", "Draw", "Extras");
+	private static final float SIDE = 20, INSET = 24;
 
 	// remembered while the game runs
-	private static Tab tab = Tab.LIBRARY;
-	static Backdrop backdrop = Backdrop.PLAINS;
-
-	/** Opens the editor on a tab (0 = Library ... 4 = Extras). */
-	public static CrosshairScreen onTab(Screen parent, int index) {
-		tab = Tab.values()[index];
-		return new CrosshairScreen(parent);
-	}
+	private static int tab;
+	private static Place place = Place.PLAINS;
+	private static Presets.Group filter; // null = all
+	private static String query = "";
+	private static float scroll;
+	private static boolean reveal = true;
+	private static final float[] TAB_PILL = new float[2], GROUP_PILL = new float[2];
 
 	private final Screen parent;
-	private String message = "";
-	private long messageTime;
+	private CrosshairGrid grid;
 
 	// undo
 	private final List<String> history = new ArrayList<>();
 	private int position;
 	private int seenRevision;
 	private int quietTicks;
-	private FlatButton undo, redo;
 
 	public CrosshairScreen(Screen parent) {
 		super(Component.literal("Crosshair Maker"));
 		this.parent = parent;
 		history.add(CmConfig.get().snapshot());
 		seenRevision = CmConfig.revision();
+		reveal = true;
+	}
+
+	/** Opens the editor on a tab (0 = Library ... 4 = Extras). */
+	public static CrosshairScreen onTab(Screen parent, int index) {
+		tab = index;
+		return new CrosshairScreen(parent);
+	}
+
+	Gallery gallery() {
+		return gallery;
 	}
 
 	@Override
-	protected void init() {
-		int total = Math.min(this.width - 8, 446), h = Math.min(this.height - 8, 246);
-		boolean wide = total >= 400;
-		int tabWidth = wide ? 64 : 24;
-		int w = total - tabWidth;
-		int x = (this.width - total) / 2 + tabWidth, y = (this.height - h) / 2;
+	protected String photo() {
+		return place.picture();
+	}
 
-		add(new Picture(x, y, w, h, p -> paintWindow(p, x, y, w, h, tabWidth)));
-		for (Tab t : Tab.values()) add(new TabButton(x - tabWidth, y + TITLE + 5 + t.ordinal() * 25, tabWidth + 2, t, wide));
+	@Override
+	protected boolean landscape() {
+		return true;
+	}
 
-		// title strip
-		int bx = x + w - 5 - 13;
-		add(FlatButton.icon(bx, y + 3, 13, Icon.CLOSE, "Save and close", this::onClose));
-		add(new PowerSwitch(bx - 26, y + 4));
-		redo = add(FlatButton.icon(bx - 26 - 18, y + 3, 13, Icon.REDO, "Redo", () -> travel(1)));
-		undo = add(FlatButton.icon(bx - 26 - 32, y + 3, 13, Icon.UNDO, "Undo", () -> travel(-1)));
-		updateUndo();
+	@Override
+	protected float heroHeight() {
+		return Math.max(224, Math.min(350, high * 0.4f));
+	}
 
-		// right column
-		int side = w >= 340 ? 116 : 92;
-		int cx = x + PAD + 1, cy = y + TITLE + PAD, ch = h - TITLE - PAD * 2 - 1;
-		int sx = x + w - PAD - 1 - side;
-		initSide(sx, cy, side, ch);
+	private float heroMiddle() {
+		return 58 + (heroHeight() - 58) / 2 - 7;
+	}
 
-		int cw = sx - 7 - cx;
+	// ------------------------------------------------------------------ building
+
+	@Override
+	protected void build() {
+		grid = null;
+		top();
+		float px = SIDE, py = heroHeight(), pw = wide - SIDE * 2, ph = high - py - 18;
+		plate(px, py, pw, ph, 26, TINT, 17);
+		hero();
+		float x = px + INSET, y = py + 18, w = pw - INSET * 2, bottom = py + ph;
 		switch (tab) {
-			case LIBRARY -> LibraryPage.build(this, cx, cy, cw, ch);
-			case SHAPE -> ShapePage.build(this, cx, cy, cw, ch);
-			case COLORS -> ColorPage.build(this, cx, cy, cw, ch);
-			case DRAW -> DrawPage.build(this, cx, cy, cw, ch);
-			case EXTRAS -> ExtrasPage.build(this, cx, cy, cw, ch);
+			case LIBRARY -> library(x, y, w, bottom);
+			case SHAPE -> ShapePage.build(this, x, y, w, bottom - 18 - y);
+			case COLORS -> ColorPage.build(this, x, y, w, bottom - 18 - y);
+			case DRAW -> DrawPage.build(this, x, y, w, bottom - 18 - y);
+			default -> ExtrasPage.build(this, x, y, w, bottom - 18 - y);
 		}
 	}
 
-	private void initSide(int x, int y, int w, int h) {
-		int bottom = y + h;
-		int previewHeight = Math.min(w, h - 16 - 32 - 15 - 40);
-		add(new PreviewPane(x, y, w, previewHeight));
-		int cy = y + previewHeight + 3;
-		int n = Backdrop.values().length, bw = (w - (n - 1) * 2) / n;
-		for (Backdrop b : Backdrop.values()) add(new BackdropButton(x + b.ordinal() * (bw + 2), cy, b.ordinal() == n - 1 ? w - (n - 1) * (bw + 2) : bw, b));
-		int sizeY = bottom - 16 - 7 - 22;
-		int box = 31, boxY = cy + 12 + Math.max(3, (sizeY - cy - 12 - box) / 2);
-		add(new Picture(x, boxY, w, box, p -> {
-			PreviewPane.paintRealSize(p, x, boxY, box);
-			List<String> lines = Theme.wrap(p, designName(), w - box - 6);
-			int ty = boxY + (box - Math.min(3, lines.size()) * 10) / 2 + 1;
-			for (int i = 0; i < Math.min(3, lines.size()); i++) p.text(Theme.fit(p, lines.get(i), w - box - 5), x + box + 6, ty + i * 10, Theme.BLUSH);
-			String size = CmConfig.get().size + "%";
-			p.text("Size", x, sizeY, Theme.TEXT);
-			p.text(size, x + w - p.textWidth(size) + 1, sizeY, Theme.BLUSH, false);
+	private void top() {
+		float y = 16, h = 40, right = wide - SIDE, padding = wide < 1100 ? 15 : 20;
+		add(new Drawing(this, SIDE, y, 200, h, c -> {
+			c.card(gallery, "@icon", SIDE, y + 1, 38, 38, 12, false);
+			c.text("Crosshair Maker", SIDE + 49, y + h / 2, 17, true, WHITE, true);
 		}));
-		add(new SliderRow(x, sizeY + 10, w, "", 0, 0, CmConfig.MIN_SIZE / 25, CmConfig.MAX_SIZE / 25,
-			() -> Math.round(CmConfig.get().size / 25f), v -> "", v -> {
-				CmConfig.get().size = v * 25;
-				CmConfig.changed();
-			}).tip("Size on your screen. 100% follows your GUI scale."));
-		add(FlatButton.text(x, bottom - 16, w, 16, "Done", this::onClose).on(() -> true));
+		float tw = Segments.widthOf(TABS, 13.5f, padding), tx = (wide - tw) / 2;
+		plate(tx, y, tw, h, h / 2, TINT_LIGHT, 9);
+		add(new Segments(this, tx, y, tw, h, "Pages", TABS, 13.5f, padding, TAB_PILL, () -> tab, i -> {
+			tab = i;
+			reveal = true;
+			refresh();
+		}));
+		plate(right - h, y, h, h, h / 2, TINT_LIGHT, 9);
+		add(Pill.icon(this, right - h, y, h, Pill.Kind.PLATE, "x", "Save and close", this::onClose));
+		float pw = 122, px = right - h - 8 - pw;
+		plate(px, y, pw, h, h / 2, TINT_LIGHT, 9);
+		add(new PowerSwitch(px, y, pw, h));
+		float ux = px - 8 - 76;
+		plate(ux, y, 76, h, h / 2, TINT_LIGHT, 9);
+		add(Pill.icon(this, ux + 3, y + 3, 34, Pill.Kind.PLATE, "undo-2", "Undo", () -> travel(-1)).works(() -> position > 0 || !CmConfig.get().snapshot().equals(history.get(position))));
+		add(Pill.icon(this, ux + 39, y + 3, 34, Pill.Kind.PLATE, "redo-2", "Redo", () -> travel(1)).works(() -> position < history.size() - 1));
 	}
 
-	private void paintWindow(Painter p, int x, int y, int w, int h, int tabWidth) {
-		if (tabWidth > 30) {
-			// a ledge with crystals under the tabs
-			int ledge = x - tabWidth + 14, base = y + h - 8;
-			Theme.cut(p, ledge, base, x - ledge + 2, 6, Theme.INK, 1);
-			p.fill(ledge + 1, base + 1, x, base + 5, Theme.BODY);
-			p.fill(ledge + 1, base + 1, x, base + 2, Theme.BODY_HI);
-			p.fill(ledge + 1, base + 4, x, base + 5, Theme.BODY_LO);
-			Theme.cluster(p, x - 13, base + 1);
-		}
-		Theme.window(p, x, y, w, h);
-		Theme.strip(p, x + 2, y + 2, w - 92, TITLE - 2, Theme.AMETHYST_LO);
-		p.fill(x + 2, y + TITLE, x + w - 2, y + TITLE + 1, Theme.INK);
-		boolean showMessage = System.currentTimeMillis() - messageTime < MESSAGE_MS;
-		p.text(Theme.fit(p, showMessage ? message : "Crosshair Maker", w - 90), x + 8, y + 6, showMessage ? Theme.BLUSH : 0xFFFFFFFF);
+	private void hero() {
+		float x = SIDE + INSET, mid = heroMiddle(), y = mid + 30, h = 40;
+		add(new Drawing(this, 0, 58, wide * 0.5f, heroHeight() - 58, c -> {
+			CmConfig look = CmConfig.get();
+			Presets.Preset p = Presets.byId(look.preset);
+			String label = !look.enabled ? "Minecraft" : p != null ? p.group().label : switch (look.mode) {
+				case "pixels" -> "Drawing";
+				case "image" -> "Image";
+				default -> "Shape";
+			};
+			int size = CrosshairHud.raster(look, 0).size;
+			String note = !look.enabled ? "The normal crosshair. Choose one below, or make your own." : p != null ? size + " × " + size + " pixels" : "Not saved yet  •  " + size + " × " + size + " pixels";
+			c.round(Style.LIT, x + 1, mid - 66, 8, 8, 4);
+			c.text(label, x + 17, mid - 62, 13, true, TEXT, true);
+			float room = wide * 0.46f, big = Math.min(46, 46 * room / Math.max(1, Canvas.width(designName(), 46, true)));
+			c.text(big < 24 ? Canvas.fit(designName(), 24, true, room) : designName(), x - 1, mid - 27, Math.max(24, big), true, WHITE, true);
+			c.text(Canvas.fit(note, 13.5f, false, room), x, mid + 9, 13.5f, false, TEXT, true);
+		}));
+		add(Pill.text(this, x, y, 106, h, Pill.Kind.PRIMARY, "save", "Save", this::saveDesign).tip("Save your crosshair to the library"));
+		plate(x + 116, y, 144, h, h / 2, TINT_LIGHT, 9);
+		add(Pill.text(this, x + 116, y, 144, h, Pill.Kind.PLATE, "dices", "Surprise me", this::surprise));
+		float sx = x + 270, sw = 226;
+		plate(sx, y, sw, h, h / 2, TINT_LIGHT, 9);
+		add(new Drawing(this, sx, y, sw, h, c -> {
+			c.text("Size", sx + 18, y + h / 2, 13, true, WHITE);
+			c.right(CmConfig.get().size + "%", sx + sw - 16, y + h / 2, 13, true, WHITE);
+		}));
+		add(new Slider(this, sx + 54, y + 11, sw - 54 - 60, 18.5f, "", CmConfig.MIN_SIZE, CmConfig.MAX_SIZE, () -> CmConfig.get().size, String::valueOf, v -> {
+			CmConfig.get().size = v;
+			CmConfig.changed();
+		}).step(25).tip("Size on your screen. 100% follows your GUI scale."));
+
+		float box = 62, bx = wide - SIDE - box - 4;
+		add(new Preview(wide * 0.56f, 62, bx - 14 - wide * 0.56f, heroHeight() - 62 - 10));
+		plate(bx, mid - 44, box, box, 18, 0x142E1760, 1);
+		add(new Drawing(this, bx, mid - 44, box, box + 20, c -> {
+			c.clip(bx + 2, mid - 42, box - 4, box - 4);
+			realSize(c, bx + box / 2, mid - 44 + box / 2);
+			c.unclip();
+			c.text("Real size", bx + (box - Canvas.width("Real size", 11, true)) / 2, mid - 44 + box + 11, 11, true, TEXT, true);
+		}));
+		float d = 32, gap = 9;
+		Place[] all = Place.values();
+		for (Place p : all) add(new PlaceButton(wide - SIDE - 4 - (all.length - p.ordinal()) * (d + gap) + gap, heroHeight() - d - 11, d, p));
+	}
+
+	private void library(float x, float y, float w, float bottom) {
+		float h = 34, sw = 226, gw = w - sw - 12;
+		Presets.Group[] groups = Presets.Group.values();
+		List<String> labels = new ArrayList<>();
+		labels.add("All");
+		for (Presets.Group g : groups) labels.add(g.label);
+		float use = Math.min(gw, Segments.widthOf(labels, 12.5f, 16));
+		add(new Drawing(this, x, y, use, h, c -> c.round(Style.SOFT, x, y, use, h, h / 2)));
+		add(new Segments(this, x, y, use, h, "Groups", labels, 12.5f, 16, GROUP_PILL, () -> filter == null ? 0 : filter.ordinal() + 1, i -> {
+			filter = i == 0 ? null : groups[i - 1];
+			scroll = 0;
+			reveal = i == 0;
+			refresh();
+		}));
+		CrosshairGrid g = new CrosshairGrid(this, x, y + h + 5, w, bottom - y - h - 6, filter, query);
+		add(new Field(this, x + w - sw, y, sw, h, "search", "Search", "Search " + Presets.allWithCustom().size() + " crosshairs", query, text -> {
+			if (text.equals(query)) return;
+			query = text;
+			g.fill(text);
+			g.scrollTo(0, true);
+		}));
+		grid = add(g);
+		if (reveal) g.revealSelected(true);
+		else g.scrollTo(scroll, true);
+		reveal = false;
 	}
 
 	// ------------------------------------------------------------------ used by the pages
 
-	<T extends AbstractWidget> T add(T widget) {
-		return addRenderableWidget(widget);
-	}
-
-	/** A text field in the style of the window. */
-	EditBox field(int x, int y, int w, String name, int maxLength) {
-		add(new Picture(x, y, w, 14, p -> Theme.well(p, x, y, w, 14)));
-		EditBox box = new EditBox(this.font, x + 4, y + 3, w - 8, 10, Component.literal(name));
-		box.setBordered(false);
-		box.setMaxLength(maxLength);
-		box.setTextColor(Theme.TEXT);
-		return add(box);
-	}
-
-	void refresh() {
-		rebuildWidgets();
-	}
-
-	/** Shows a short text in the title strip for a moment. */
-	void say(String text) {
-		message = text;
-		messageTime = System.currentTimeMillis();
+	/** Where the content of the panel ends. */
+	float pageBottom() {
+		return high - 36;
 	}
 
 	/** The player edited the look: it is not a preset any more. */
@@ -188,21 +233,48 @@ public class CrosshairScreen extends ScreenBase {
 		return p != null ? p.name() : "Your design";
 	}
 
-	void saveDesign() {
+	private void saveDesign() {
 		try {
 			CmConfig c = CmConfig.get();
 			c.preset = CustomCrosshairs.save(c);
 			c.enabled = true;
 			CmConfig.changed();
-			LibraryPage.showSelected();
-			say("Saved as " + designName());
+			filter = null;
+			query = "";
+			reveal = true;
+			toast("Saved as " + designName());
 		} catch (Exception e) {
-			say("Could not save: " + e.getMessage());
+			toast("Could not save: " + e.getMessage());
 		}
 		refresh();
 	}
 
+	void delete(Presets.Preset p) {
+		try {
+			if (CustomCrosshairs.delete(p.id())) toast("Deleted " + p.name());
+			// the look stays, so it can be saved again
+			if (CmConfig.get().preset.equals(p.id())) CmConfig.get().preset = "custom";
+			CmConfig.changed();
+		} catch (Exception e) {
+			toast("Could not delete: " + e.getMessage());
+		}
+		refresh();
+	}
+
+	/** A random crosshair of the ones that are shown, or of all. */
+	private void surprise() {
+		List<Presets.Preset> from = grid != null && !grid.shown().isEmpty() ? grid.shown() : Presets.all();
+		Presets.apply(from.get(ThreadLocalRandom.current().nextInt(from.size())));
+		if (grid != null) grid.revealSelected(false);
+		else refresh();
+	}
+
 	// ------------------------------------------------------------------ undo
+
+	@Override
+	protected void frame() {
+		if (grid != null) scroll = grid.offset();
+	}
 
 	@Override
 	public void tick() {
@@ -213,7 +285,6 @@ public class CrosshairScreen extends ScreenBase {
 		} else if (++quietTicks == 6) {
 			remember();
 		}
-		updateUndo();
 	}
 
 	/** Adds the current look to the undo list, if it is new. */
@@ -226,12 +297,7 @@ public class CrosshairScreen extends ScreenBase {
 		position = history.size() - 1;
 	}
 
-	private void updateUndo() {
-		undo.active = position > 0 || !CmConfig.get().snapshot().equals(history.get(position));
-		redo.active = position < history.size() - 1;
-	}
-
-	void travel(int direction) {
+	private void travel(int direction) {
 		remember();
 		int to = position + direction;
 		if (to < 0 || to >= history.size()) return;
@@ -249,56 +315,88 @@ public class CrosshairScreen extends ScreenBase {
 
 	// ------------------------------------------------------------------ widgets of the frame
 
-	private final class TabButton extends CanvasButton {
-		private final Tab target;
-		private final boolean label;
+	/** The crosshair exactly as big as it will be on the screen. */
+	private void realSize(Canvas c, float x, float y) {
+		CmConfig look = CmConfig.get();
+		double guiScale = (double) Minecraft.getInstance().getWindow().getGuiScale();
+		int cell = Math.max(1, (int) Math.round(guiScale * (look.enabled ? look.size : 100) / 100.0));
+		CmConfig shown = look.enabled ? look : Crosshairs.VANILLA;
+		CrosshairHud.draw(c.pixels(), CrosshairHud.raster(shown, 0), c.px(x) - cell / 2, c.px(y) - cell / 2, cell, shown.color, shown, -1);
+	}
 
-		TabButton(int x, int y, int w, Tab target, boolean label) {
-			super(x, y, w, 23, Component.literal(target.label));
-			this.target = target;
-			this.label = label;
-			if (!label) setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(target.label)));
+	/** The crosshair enlarged on the landscape. */
+	private final class Preview extends Glass {
+		Preview(float x, float y, float w, float h) {
+			super(CrosshairScreen.this, x, y, w, h, "Preview");
 		}
 
 		@Override
 		protected void activate() {
-			if (tab != target) {
-				tab = target;
-				refresh();
-			}
+			CrosshairHud.showHitMarker();
 		}
 
 		@Override
-		protected void paint(Painter p, int mouseX, int mouseY) {
-			boolean open = tab == target;
-			int x = getX() + (open ? 0 : isHovered() ? 1 : 3), y = getY(), h = getHeight(), right = getX() + getWidth();
-			p.fill(x + 2, y, right, y + 1, Theme.INK);
-			p.fill(x + 1, y + 1, right, y + 2, Theme.INK);
-			p.fill(x, y + 2, open ? right : right - 2, y + h - 2, Theme.INK);
-			p.fill(x + 1, y + h - 2, right, y + h - 1, Theme.INK);
-			p.fill(x + 2, y + h - 1, right, y + h, Theme.INK);
-			int end = open ? right : right - 2;
-			int fill = open ? Theme.BODY : isHovered() ? Theme.BODY : 0xFF21152F;
-			p.fill(x + 2, y + 1, end, y + h - 1, fill);
-			p.fill(x + 1, y + 2, end, y + h - 2, fill);
-			p.fill(x + 2, y + 1, end, y + 2, open ? Theme.BODY_HI : Theme.BODY_HI & 0x90FFFFFF);
-			p.fill(x + 1, y + 2, x + 2, y + h - 2, open ? Theme.AMETHYST_HI : Theme.BODY);
-			if (open) p.fill(x + 2, y + 2, x + 3, y + h - 2, Theme.AMETHYST);
-			p.fill(x + 2, y + h - 3, end, y + h - 1, Theme.BODY_LO);
-			int color = open ? Theme.AMETHYST_HI : isHovered() ? Theme.TEXT : Theme.MUTED;
-			target.icon.center(p, x + 4, y, 15, h - 1, color);
-			if (label) p.text(target.label, x + 23, y + 8, open ? 0xFFFFFFFF : isHovered() ? Theme.TEXT : Theme.MUTED);
-			Theme.focus(p, this);
+		protected boolean silent() {
+			return true;
+		}
+
+		@Override
+		protected void draw(Canvas c) {
+			CmConfig look = CmConfig.get();
+			Painter p = c.pixels();
+			int cx = c.px(x + w / 2), cy = c.px(y + h / 2 - 6);
+			CmConfig shown = look.enabled ? look : Crosshairs.VANILLA;
+			long hitAge = CrosshairHud.hitAge();
+			if (hitAge >= CrosshairHud.HIT_MARKER_MS || !look.hitMarker || !look.enabled) hitAge = -1;
+			boolean aim = look.enabled && look.targetColorEnabled && hover();
+			// the gap opens and closes to show what "dynamic" means
+			boolean moving = look.enabled && look.dynamicGap;
+			int extra = moving ? (int) Math.round(1.5 - 1.5 * Math.cos(System.currentTimeMillis() / 320.0)) : 0;
+			CrosshairRaster still = CrosshairHud.raster(shown, 0);
+			CrosshairRaster r = extra == 0 ? still : CrosshairRaster.build(shown, extra);
+			int cell = Math.max(1, Math.min(c.px(9), c.px(Math.min(w, h) * 0.86f) / (still.size + (moving ? 6 : 0))));
+			CrosshairHud.draw(p, r, cx - cell / 2, cy - cell / 2, cell, aim ? shown.targetColor : shown.color, !aim, shown, hitAge);
+			if (hover() && look.enabled && (look.targetColorEnabled || look.hitMarker)) {
+				screen.tip(look.hitMarker ? "Click to see the hit marker" : "This is the aim color", x + w / 2, y + h - 4, y + h);
+			}
+		}
+	}
+
+	private final class PlaceButton extends Glass {
+		private final Place target;
+		private float lit;
+
+		PlaceButton(float x, float y, float size, Place target) {
+			super(CrosshairScreen.this, x, y, size, size, "Background: " + target.label);
+			this.target = target;
+			this.lit = place == target ? 1 : 0;
+			tip(target.label);
+		}
+
+		@Override
+		protected void activate() {
+			place = target;
+		}
+
+		@Override
+		protected void draw(Canvas c) {
+			lit = approach(lit, place == target ? 1 : 0, 16);
+			c.card(gallery, target.picture(), x, y, w, h, w / 2, false);
+			c.alpha(Math.max(hot, keyboard() ? 1 : 0));
+			c.round(Style.FRAME_HOT, x, y, w, h, w / 2);
+			c.alpha(lit);
+			c.round(Style.FRAME, x, y, w, h, w / 2);
+			c.alpha(1);
 		}
 	}
 
 	/** Mod on / off. */
-	private final class PowerSwitch extends CanvasButton {
+	private final class PowerSwitch extends Glass {
 		private float knob = CmConfig.get().enabled ? 1 : 0;
 
-		PowerSwitch(int x, int y) {
-			super(x, y, SwitchRow.SWITCH_W, SwitchRow.SWITCH_H, Component.literal("Custom crosshair"));
-			setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Use your crosshair. Off shows the normal Minecraft one.")));
+		PowerSwitch(float x, float y, float w, float h) {
+			super(CrosshairScreen.this, x, y, w, h, "Custom crosshair");
+			tip("Use your crosshair. Off shows the normal Minecraft one.");
 		}
 
 		@Override
@@ -306,48 +404,18 @@ public class CrosshairScreen extends ScreenBase {
 			CmConfig c = CmConfig.get();
 			c.enabled = !c.enabled;
 			CmConfig.changed();
-			say(c.enabled ? "Your crosshair is on" : "Vanilla crosshair");
+			toast(c.enabled ? "Your crosshair is on" : "Vanilla crosshair");
 		}
 
 		@Override
-		protected void paint(Painter p, int mouseX, int mouseY) {
+		protected void draw(Canvas c) {
 			boolean on = CmConfig.get().enabled;
-			knob += ((on ? 1 : 0) - knob) * 0.35f;
-			SwitchRow.paintSwitch(p, getX(), getY(), on, knob, isHovered());
-			Theme.focus(p, this);
-		}
-	}
-
-	private static final class BackdropButton extends CanvasButton {
-		private final Backdrop target;
-
-		BackdropButton(int x, int y, int w, Backdrop target) {
-			super(x, y, w, 12, Component.literal("Background: " + target.label));
-			this.target = target;
-			setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(target.label)));
-		}
-
-		@Override
-		protected void activate() {
-			backdrop = target;
-		}
-
-		@Override
-		protected void paint(Painter p, int mouseX, int mouseY) {
-			int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-			boolean on = backdrop == target;
-			p.fill(x, y, x + w, y + h, Theme.INK);
-			int[] c = switch (target) {
-				case PLAINS -> new int[]{0xFF7FACF8, 0xFF6DB044};
-				case CAVE -> new int[]{0xFF67676C, 0xFF46464A};
-				case SNOW -> new int[]{0xFFB9CDE6, 0xFFFFFFFF};
-				case NETHER -> new int[]{0xFF592222, 0xFFF0791F};
-				case END -> new int[]{0xFF130D1C, 0xFFDDDFA5};
-			};
-			p.fill(x + 1, y + 1, x + w - 1, y + h - 5, c[0]);
-			p.fill(x + 1, y + h - 5, x + w - 1, y + h - 1, c[1]);
-			if (on || isHovered()) Theme.frame(p, x, y, w, h, on ? Theme.AMETHYST_HI : Theme.MUTED);
-			Theme.focus(p, this);
+			knob = approach(knob, on ? 1 : 0, 18);
+			c.alpha(Math.max(hot, keyboard() ? 1 : 0));
+			c.round(Style.HOVER, x, y, w, h, h / 2);
+			c.alpha(1);
+			c.text(on ? "It is on" : "It is off", x + 18, y + h / 2, 13, true, on ? WHITE : MUTED);
+			Toggle.paint(c, x + w - 11 - Toggle.W, y + h / 2 - Toggle.H / 2, Toggle.W, Toggle.H, knob, 0, 1);
 		}
 	}
 }
