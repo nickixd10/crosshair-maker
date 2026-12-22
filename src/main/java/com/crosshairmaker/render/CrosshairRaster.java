@@ -15,7 +15,7 @@ public final class CrosshairRaster {
 	/** Index of the center cell (size / 2). */
 	public final int half;
 	private final byte[] cells;
-	/** Own color of each cell (images), 0 = use the crosshair color. Null for shapes and pixel art. */
+	/** Own color of each cell (images and colored pixel art), 0 = use the crosshair color. Null if there are none. */
 	private int[] colors;
 
 	private CrosshairRaster(int half) {
@@ -34,6 +34,17 @@ public final class CrosshairRaster {
 	private void set(int dx, int dy, byte v) {
 		int x = dx + half, y = dy + half;
 		if (x >= 0 && y >= 0 && x < size && y < size) cells[y * size + x] = v;
+	}
+
+	/** Own color of the cell at an offset from the center, 0 = none. */
+	public int ownColor(int dx, int dy) {
+		int x = dx + half, y = dy + half;
+		return colors == null || x < 0 || y < 0 || x >= size || y >= size ? 0 : colors[y * size + x];
+	}
+
+	private void setColor(int dx, int dy, int argb) {
+		if (colors == null) colors = new int[size * size];
+		colors[(dy + half) * size + dx + half] = argb;
 	}
 
 	/** Raw row-major cells, size * size. */
@@ -70,7 +81,11 @@ public final class CrosshairRaster {
 			int h = CmConfig.GRID / 2;
 			for (int y = 0; y < CmConfig.GRID; y++)
 				for (int x = 0; x < CmConfig.GRID; x++)
-					if (c.pixel(x, y)) r.set(x - h, y - h, MAIN);
+					if (c.pixel(x, y)) {
+						r.set(x - h, y - h, MAIN);
+						int own = CmConfig.paletteColor(c.pixelAt(x, y));
+						if (own != 0) r.setColor(x - h, y - h, own);
+					}
 		} else {
 			for (int y = -extent; y <= extent; y++)
 				for (int x = -extent; x <= extent; x++)
@@ -83,14 +98,13 @@ public final class CrosshairRaster {
 	private static CrosshairRaster fromImage(CustomCrosshairs.Image img, int outline) {
 		int w = img.width(), h = img.height();
 		CrosshairRaster r = new CrosshairRaster(Math.max(w, h) / 2 + 1 + outline);
-		r.colors = new int[r.size * r.size];
 		for (int y = 0; y < h; y++) {
 			for (int x = 0; x < w; x++) {
 				int argb = img.argb()[y * w + x];
 				if ((argb >>> 24) < 128) continue;
 				int dx = x - w / 2, dy = y - h / 2;
 				r.set(dx, dy, MAIN);
-				r.colors[(dy + r.half) * r.size + dx + r.half] = argb;
+				r.setColor(dx, dy, argb);
 			}
 		}
 		if (outline > 0) r.addOutline(outline);

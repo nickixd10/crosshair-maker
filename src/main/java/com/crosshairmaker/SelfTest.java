@@ -5,6 +5,7 @@ import com.crosshairmaker.config.CmConfig;
 import com.crosshairmaker.config.CustomCrosshairs;
 import com.crosshairmaker.config.Presets;
 import com.crosshairmaker.gui.CrosshairScreen;
+import com.crosshairmaker.gui.GuiProbe;
 import com.crosshairmaker.render.CrosshairHud;
 import com.crosshairmaker.render.CrosshairRaster;
 import java.io.IOException;
@@ -23,16 +24,21 @@ import net.minecraft.world.phys.Vec3;
  * Developer self-test, only active when the environment variable CM_SELFTEST=1 is set
  * (never during normal play). It creates a creative world, checks that the mod draws the
  * crosshair (and leaves vanilla alone when turned off), the aim color and the hit marker, then
- * shows every preset and every editor tab. Lines "[CM-SELFTEST] SHOT name" tell the test script
- * when to take a screenshot. Closes the game at the end.
+ * shows every preset and every editor tab. A test script takes the screenshots and moves the
+ * mouse (see REQUESTS). Closes the game at the end.
  */
 public final class SelfTest {
-	private static final String TAG = "[CM-SELFTEST] ";
-	private static final int SHOT_TICKS = 16;
+	private static final String TAG = "[CM-SELFTEST " + System.getenv("CM_VERSION") + "] ";
+	/** Requests for the test script (one per line); it answers with a line in selftest-done.txt. */
+	private static final String REQUESTS = "selftest-requests.txt", DONE = "selftest-done.txt";
 	private static final float VIEW_PITCH = 25;
-	private static final String[] TAB_PRESETS = {"classic", "scope", "x_cross", "sparkle", "competitive"};
+	private static final String[] TAB_PRESETS = {"classic", "scope", "x_cross", "amethyst", "competitive"};
+	private static final List<String> SHOTS = List.of("classic", "scope", "sparkle", "wide_ring", "watermelon", "rainbow_ring");
 
 	private static final List<Runnable> steps = new ArrayList<>();
+	private static java.util.function.BooleanSupplier until;
+	private static int patience;
+	private static int requests;
 	private static int wait;
 	private static int ticksInWorld = -1;
 	private static int failures;
@@ -70,6 +76,10 @@ public final class SelfTest {
 			wait--;
 			return;
 		}
+		if (until != null) {
+			if (!until.getAsBoolean() && patience-- > 0) return;
+			until = null;
+		}
 		if (!steps.isEmpty()) steps.remove(0).run();
 	}
 
@@ -93,14 +103,25 @@ public final class SelfTest {
 		step(10, () -> report("vanilla crosshair when turned off", CrosshairHud.drawCount == 0));
 		shot("vanilla");
 
+		step(1, () -> {
+			java.util.Set<String> ids = new java.util.HashSet<>();
+			for (Presets.Preset p : Presets.all()) {
+				if (!ids.add(p.id())) report("preset id " + p.id() + " is used twice", false);
+				if (!p.isVanilla() && CrosshairRaster.build(p.look(), 0).isEmpty()) report("preset " + p.id() + " is empty", false);
+			}
+			report("library has " + ids.size() + " crosshairs", ids.size() > 150);
+		});
 		for (Presets.Preset p : Presets.all()) {
 			if (p.isVanilla()) continue;
-			step(1, () -> {
-				CrosshairRaster r = CrosshairRaster.build(p.look(), 0);
-				report("preset " + p.id() + " is not empty", !r.isEmpty());
+			step(0, () -> {
+				CrosshairHud.drawCount = 0;
 				Presets.apply(p);
+				until(() -> CrosshairHud.drawCount > 0);
 			});
-			shot("preset_" + p.id());
+			step(0, () -> {
+				if (CrosshairHud.drawCount == 0) report("preset " + p.id() + " is drawn", false);
+			});
+			if (SHOTS.contains(p.id())) shot("preset_" + p.id());
 		}
 
 		step(1, () -> {
@@ -162,8 +183,10 @@ public final class SelfTest {
 			CrosshairHud.HIT_MARKER_MS = 4000;
 			Entity target = mc.crosshairPickEntity;
 			if (target != null) mc.gameMode.attack(mc.player, target);
+			CrosshairHud.drawCount = 0;
+			until(() -> CrosshairHud.drawCount > 1); // the next frames have been drawn
 		});
-		step(3, () -> report("hit marker after an attack", CrosshairHud.lastHitMarker));
+		step(0, () -> report("hit marker after an attack", CrosshairHud.lastHitMarker));
 		shot("aim_and_hit");
 		step(1, () -> {
 			CrosshairHud.HIT_MARKER_MS = 300;
@@ -174,6 +197,10 @@ public final class SelfTest {
 			look(mc, VIEW_PITCH);
 		});
 
+		step(1, () -> {
+			Compat.setScreen(CrosshairScreen.onTab(null, 0));
+			request(mc, "MOUSE park");
+		});
 		for (int i = 0; i < 5; i++) {
 			final int tab = i;
 			step(2, () -> {
@@ -183,12 +210,67 @@ public final class SelfTest {
 			step(8, () -> report("editor tab " + tab + " open", Compat.currentScreen() instanceof CrosshairScreen));
 			shot("editor_" + tab);
 		}
+		step(1, () -> Compat.setScreen(CrosshairScreen.onTab(null, 0)));
+		mouse(mc, 0, "Mine", "click", 0.5, 0.5, 0, 0);
+		shot("editor_mine");
+		mouse(mc, 0, "All", "click", 0.5, 0.5, 0, 0);
+		mouseTests(mc, c);
 		step(1, () -> {
 			Compat.setScreen(null);
 			CmConfig.load();
 			System.out.println(failures == 0 ? TAG + "ALL CHECKS PASSED" : TAG + failures + " CHECK(S) FAILED");
 		});
 		step(20, mc::stop);
+	}
+
+	/**
+	 * Uses the editor with a real mouse. The requests to the test script are
+	 * click x y, drag x1 y1 x2 y2, or wheel x y clicks (window pixels).
+	 */
+	private static void mouseTests(Minecraft mc, CmConfig unused) {
+		mouse(mc, 0, "Crosshairs", "wheel", 0.4, 0.5, 6, 0);
+		step(20, () -> report("mouse wheel scrolls the library", GuiProbe.scroll(Compat.currentScreen(), "Crosshairs") > 50));
+		mouse(mc, 0, "Crosshairs", "drag", 0.985, 0.1, 0.985, 0.95);
+		step(20, () -> report("scroll bar can be dragged", GuiProbe.scroll(Compat.currentScreen(), "Crosshairs") > 300));
+		mouse(mc, 0, "Crosshairs", "click", 0.3, 0.5, 0, 0);
+		step(12, () -> report("clicking a tile picks it (" + CmConfig.get().preset + ")", !CmConfig.get().preset.equals("classic")));
+		mouse(mc, 1, "Length", "drag", 0.5, 0.5, 0.88, 0.5);
+		step(12, () -> report("slider can be dragged (length " + CmConfig.get().armLength + ")", CmConfig.get().armLength >= 18));
+		mouse(mc, 1, "Gap", "wheel", 0.5, 0.5, -3, 0);
+		step(12, () -> report("mouse wheel moves a slider (gap " + CmConfig.get().gap + ")", CmConfig.get().gap == 5));
+		mouse(mc, 1, "Ring", "click", 0.9, 0.5, 0, 0);
+		step(12, () -> report("switch can be clicked", CmConfig.get().circle));
+		mouse(mc, 1, "Undo", "click", 0.5, 0.5, 0, 0);
+		step(12, () -> report("undo", !CmConfig.get().circle && CmConfig.get().gap == 2));
+		mouse(mc, 2, "Shade", "drag", 0.5, 0.5, 0.98, 0.03);
+		step(12, () -> report("color square can be dragged (" + Integer.toHexString(CmConfig.get().color) + ")", CmConfig.get().color != 0xFFFFFFFF));
+		mouse(mc, 3, "Drawing", "drag", 0.1, 0.1, 0.4, 0.4);
+		step(12, () -> {
+			int n = 0;
+			for (int i = 0; i < CmConfig.GRID; i++) if (CmConfig.get().pixel(i, i)) n++;
+			report("drawing with the mouse (" + n + " pixels on the diagonal)", "pixels".equals(CmConfig.get().mode) && n >= 5);
+		});
+		shot("after_drawing");
+	}
+
+	private static void mouse(Minecraft mc, int tab, String widget, String action, double x1, double y1, double x2, double y2) {
+		step(2, () -> {
+			if (!widget.equals("Undo") && !(widget.equals("Crosshairs") && action.equals("drag"))) {
+				Presets.apply(Presets.byId("classic"));
+				Compat.setScreen(CrosshairScreen.onTab(null, tab));
+			}
+		});
+		step(12, () -> {
+			int[] box = GuiProbe.find(Compat.currentScreen(), widget);
+			if (box == null) {
+				report("found " + widget, false);
+				return;
+			}
+			double scale = mc.getWindow().getGuiScale();
+			String from = Math.round((box[0] + box[2] * x1) * scale) + " " + Math.round((box[1] + box[3] * y1) * scale);
+			String to = action.equals("wheel") ? String.valueOf((int) x2) : Math.round((box[0] + box[2] * x2) * scale) + " " + Math.round((box[1] + box[3] * y2) * scale);
+			request(mc, "MOUSE " + action + " " + from + (action.equals("click") ? "" : " " + to));
+		});
 	}
 
 	private static final String TEST_IMAGE = "selftest_ring.png";
@@ -257,10 +339,33 @@ public final class SelfTest {
 		}
 	}
 
+	/** Waits (at most 15 seconds) until something is true. */
+	private static void until(java.util.function.BooleanSupplier condition) {
+		until = condition;
+		patience = 300;
+	}
+
+	/** Asks the test script to do something and waits for its answer. */
+	private static void request(Minecraft mc, String text) {
+		try {
+			Path dir = mc.gameDirectory.toPath();
+			Files.writeString(dir.resolve(REQUESTS), text + "\n", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+			int number = ++requests;
+			Path done = dir.resolve(DONE);
+			until(() -> {
+				try {
+					return Files.exists(done) && Files.readAllLines(done).size() >= number;
+				} catch (IOException e) {
+					return false;
+				}
+			});
+		} catch (IOException e) {
+			report("request " + text + ": " + e, false);
+		}
+	}
+
 	private static void shot(String name) {
-		step(12, () -> System.out.println(TAG + "SHOT " + name));
-		step(SHOT_TICKS, () -> {
-		});
+		step(12, () -> request(Minecraft.getInstance(), "SHOT " + name));
 	}
 
 	private static void report(String name, boolean ok) {

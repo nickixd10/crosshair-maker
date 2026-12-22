@@ -34,6 +34,7 @@ Install JDK 25 (for example from https://adoptium.net), then run `./gradlew buil
 
    | File | Game versions | Loader | Dependency |
    |---|---|---|---|
+   | `...+mc26.4.1.jar` | 26.4, 26.4.1 | Fabric | Fabric API (required), Mod Menu (optional) |
    | `...+mc26.3.jar` | 26.3 | Fabric | Fabric API (required), Mod Menu (optional) |
    | `...+mc26.2.jar` | 26.2 | Fabric | Fabric API (required), Mod Menu (optional) |
    | `...+mc26.1.2.jar` | 26.1, 26.1.1, 26.1.2 | Fabric | Fabric API (required), Mod Menu (optional) |
@@ -47,7 +48,7 @@ Install JDK 25 (for example from https://adoptium.net), then run `./gradlew buil
    | `...+mc1.20.4.jar` | 1.20.3, 1.20.4 | Fabric | Fabric API (required), Mod Menu (optional) |
    | `...+mc1.20.1.jar` | 1.20, 1.20.1 | Fabric | Fabric API (required), Mod Menu (optional) |
 
-   Version number: e.g. `1.0.0+mc26.3`. Changelog: copy from `CHANGELOG.md`.
+   Version number: e.g. `2.0.0+mc26.3`. Changelog: copy from `CHANGELOG.md`.
 6. Add an icon later (512×512 PNG). Upload the pictures from `docs/screenshots/` in the Gallery tab.
 7. Click **Submit for review**.
 

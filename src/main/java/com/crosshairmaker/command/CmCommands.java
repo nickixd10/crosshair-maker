@@ -40,7 +40,7 @@ public final class CmCommands {
 				.then(literal("presets").executes(ctx -> {
 					StringBuilder sb = new StringBuilder();
 					for (Presets.Preset p : Presets.allWithCustom()) sb.append(sb.isEmpty() ? "" : ", ").append(p.id());
-					ok(ctx, "Presets: " + sb);
+					ok(ctx, Presets.allWithCustom().size() + " presets: " + sb);
 					return 1;
 				}))
 				.then(literal("preset").then(argument("name", StringArgumentType.string())
@@ -137,12 +137,12 @@ public final class CmCommands {
 	}
 
 	private static void ok(CommandContext<FabricClientCommandSource> ctx, String msg) {
-		ctx.getSource().sendFeedback(Component.literal("[Crosshair Maker] ").withStyle(ChatFormatting.AQUA)
+		ctx.getSource().sendFeedback(Component.literal("[Crosshair Maker] ").withStyle(ChatFormatting.LIGHT_PURPLE)
 			.append(Component.literal(msg).withStyle(ChatFormatting.WHITE)));
 	}
 
 	private static void warn(CommandContext<FabricClientCommandSource> ctx, String msg) {
-		ctx.getSource().sendFeedback(Component.literal("[Crosshair Maker] ").withStyle(ChatFormatting.AQUA)
+		ctx.getSource().sendFeedback(Component.literal("[Crosshair Maker] ").withStyle(ChatFormatting.LIGHT_PURPLE)
 			.append(Component.literal(msg).withStyle(ChatFormatting.RED)));
 	}
 }

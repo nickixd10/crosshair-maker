@@ -71,7 +71,7 @@ public final class CustomCrosshairs {
 					- Put .png images here (up to 64 x 64 pixels, with a transparent background).
 					  The middle of the image goes on the middle of the screen. Each image pixel is
 					  one crosshair pixel, so small images (for example 15 x 15) work best.
-					- The Save button in the Presets tab stores your current design here as a .json file.
+					- The Save button in the Library tab stores your current design here as a .json file.
 
 					Then press Reload in the Extras tab (or type /crosshair reload).
 					""");
@@ -100,14 +100,14 @@ public final class CustomCrosshairs {
 					look.image = name;
 					look.outline = 0;
 					look.preset = ID_PREFIX + name;
-					list.add(new Presets.Preset(ID_PREFIX + name, displayName(name), look));
+					list.add(new Presets.Preset(ID_PREFIX + name, displayName(name), Presets.Group.MINE, look));
 				} else if (lower.endsWith(".json")) {
 					try (Reader r = Files.newBufferedReader(f, StandardCharsets.UTF_8)) {
 						CmConfig look = GSON.fromJson(r, CmConfig.class);
 						if (look == null) continue;
 						look.sanitize();
 						look.preset = ID_PREFIX + name;
-						list.add(new Presets.Preset(ID_PREFIX + name, displayName(name), look));
+						list.add(new Presets.Preset(ID_PREFIX + name, displayName(name), Presets.Group.MINE, look));
 					}
 				}
 			} catch (Exception e) {

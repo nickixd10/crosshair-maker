@@ -3,7 +3,7 @@
 	"id": "crosshairmaker",
 	"version": "${version}",
 	"name": "Crosshair Maker",
-	"description": "Design your own crosshair in game: shapes, colors, outline, pixel art editor, 16 presets, target color, hit marker and share codes. Client-side.",
+	"description": "Pick one of 154 crosshairs or design your own in game: shapes, colors, pixel art editor, aim color, hit marker and share codes. Client-side.",
 	"authors": [
 		"nickixd10"
 	],

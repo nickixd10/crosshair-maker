@@ -77,6 +77,8 @@ subprojects {
 		}
 	}
 
+	def selfTest = System.getenv('CM_SELFTEST') == '1'
+
 	loom {
 		mods {
 			crosshairmaker {
@@ -85,15 +87,19 @@ subprojects {
 		}
 		runs {
 			client {
-				runDir = "../../run"
+				runDir = selfTest ? "../../run/selftest-${mc}" : "../../run"
 			}
 		}
 	}
 
 	// In-game self test (see SelfTest.java): CM_SELFTEST=1 ./gradlew :<mc>:runClient
-	if (System.getenv('CM_SELFTEST') == '1') {
+	// CM_DISPLAYS="26.3=:91 1.20.1=:92" gives versions that run at the same time their own screen.
+	if (selfTest) {
+		def display = (System.getenv('CM_DISPLAYS') ?: '').split(' ').collect { it.split('=') }.find { it[0] == project.name }
 		tasks.matching { it.name == 'runClient' }.configureEach {
 			args '--width', '1280', '--height', '960'
+			environment 'CM_VERSION', mc
+			if (display) environment 'DISPLAY', display[1]
 		}
 	}
 

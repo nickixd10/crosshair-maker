@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Minecraft 26.3+: RenderPipeline moved to com.mojang.renderpearl.
+ * Minecraft 26.3: RenderPipeline moved to com.mojang.renderpearl.
  *
  * Wraps only the call that draws the vanilla crosshair sprite, so Minecraft still decides when the
  * crosshair is shown (first person, not spectating, F3 crosshair...) and still draws the attack

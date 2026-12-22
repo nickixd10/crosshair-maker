@@ -1,13 +1,14 @@
 # Crosshair Maker
 
-**Design your own crosshair in game.** Build it from shapes, draw it pixel by pixel, or pick one of 16 presets. Client-side: works on every server.
+**Design your own crosshair in game.** Build it from shapes, draw it pixel by pixel, or pick one of 154 ready-made ones. Client-side: works on every server.
 
 ## Features
+- **154 crosshairs** to pick from, in groups: classic, rings, arrows, shapes, fun and colorful ones
 - **Shape editor**: arms (up/down/left/right), length, gap, thickness, straight or diagonal (X) arms, center dot, circle and outline
-- **Pixel art editor**: draw any crosshair on a 15 × 15 grid, with mirror painting
-- **25 presets**: Vanilla, Classic, Dot, Competitive, Thin Cross, Bold Plus, T Shape, X Cross, Circle Dot, Scope, Ring, Chevron, Brackets, Heart, Diamond, Sparkle, Crossroads, Sniper, Circle X, Micro Dot, Target, Square, Triangle, Dashed, Arrow
+- **Drawing editor**: draw any crosshair on a 15 × 15 grid in 16 colors, with an eraser, mirror painting, and buttons to turn and move it
+- **Undo and redo** for everything
 - **Your own crosshairs**: drop .png images in `config/crosshairmaker/crosshairs/`, or save your designs as new tiles
-- **Colors**: RGB and opacity sliders, swatches and hex codes for the crosshair, outline, aim color and hit marker
+- **Colors**: color square, opacity, swatches and hex codes for the crosshair, outline, aim color and hit marker
 - **Aim color**: the crosshair changes color while you aim at a mob or player
 - **Hit marker** when you hit something
 - **Dynamic gap**: the arms spread while you move or jump

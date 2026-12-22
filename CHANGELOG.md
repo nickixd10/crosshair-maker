@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.0
+- Completely new editor in purple: everything in one window, with tabs on the left and a live preview that is always visible
+- 129 new crosshairs (154 in total), in groups: Classic, Rings, Arrows, Shapes, Fun, Colorful and Mine
+- Crosshairs can have several colors now, and the Draw tab has a palette of 16 colors
+- New drawing tools: turn and move the picture, eraser, mirror left-right or in all four corners
+- Undo and redo
+- Color picker with a color square, next to the hex code
+- Five backgrounds to test your crosshair on, and its real size on the screen
+- Scroll with the mouse wheel, drag sliders and scroll bars, or use the arrow keys
+- Minecraft 26.4 and 26.4.1
+
 ## 1.1.1
 - New mod icon
 

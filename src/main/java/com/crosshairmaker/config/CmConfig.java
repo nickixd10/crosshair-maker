@@ -19,6 +19,11 @@ import net.fabricmc.loader.api.FabricLoader;
 public final class CmConfig {
 	public static final int GRID = 15;
 	public static final int MIN_SIZE = 25, MAX_SIZE = 400;
+	/** The fixed colors of the pixel editor, letters a to p. */
+	public static final int[] PALETTE = {
+		0xFFFFFFFF, 0xFFB9B9C6, 0xFF64646F, 0xFF1B1B22, 0xFFFF4B4B, 0xFFFF9A3C, 0xFFFFE14D, 0xFF7CE04F,
+		0xFF2E9E4F, 0xFF45E0E6, 0xFF4D8BFF, 0xFF2F4BC4, 0xFF9A5BFF, 0xFFFF6FD8, 0xFF9C6138, 0xFFFFD2A6
+	};
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Gson COMPACT = new Gson();
 	private static final String CODE_PREFIX = "CM1:";
@@ -53,7 +58,7 @@ public final class CmConfig {
 	/** Black (or any color) border around everything, in pixels. 0 = none. */
 	public int outline = 1;
 
-	// --- pixels (rows of '#' and '.')
+	// --- pixels (rows of '.' = empty, '#' = the crosshair color, 'a' to 'p' = a color of PALETTE)
 	public String[] pixels = emptyPixels();
 
 	// --- colors
@@ -136,7 +141,7 @@ public final class CmConfig {
 			StringBuilder row = new StringBuilder(fixed[y]);
 			String src = pixels[y] == null ? "" : pixels[y];
 			for (int x = 0; x < GRID && x < src.length(); x++) {
-				if (src.charAt(x) == '#') row.setCharAt(x, '#');
+				if (isPixel(src.charAt(x))) row.setCharAt(x, src.charAt(x));
 			}
 			fixed[y] = row.toString();
 		}
@@ -144,14 +149,32 @@ public final class CmConfig {
 		return this;
 	}
 
+	private static boolean isPixel(char c) {
+		return c == '#' || c >= 'a' && c < 'a' + PALETTE.length;
+	}
+
+	/** Own color of a pixel, 0 = none (empty, or the crosshair color). */
+	public static int paletteColor(char c) {
+		return c >= 'a' && c < 'a' + PALETTE.length ? PALETTE[c - 'a'] : 0;
+	}
+
 	public boolean pixel(int x, int y) {
-		return x >= 0 && y >= 0 && x < GRID && y < GRID && pixels[y].charAt(x) == '#';
+		return pixelAt(x, y) != '.';
+	}
+
+	public char pixelAt(int x, int y) {
+		return x >= 0 && y >= 0 && x < GRID && y < GRID ? pixels[y].charAt(x) : '.';
 	}
 
 	public void setPixel(int x, int y, boolean on) {
+		setPixel(x, y, on ? '#' : '.');
+	}
+
+	/** Always replaces the array and the row, so copies of the old picture stay as they are. */
+	public void setPixel(int x, int y, char c) {
 		if (x < 0 || y < 0 || x >= GRID || y >= GRID) return;
 		StringBuilder row = new StringBuilder(pixels[y]);
-		row.setCharAt(x, on ? '#' : '.');
+		row.setCharAt(x, isPixel(c) ? c : '.');
 		pixels[y] = row.toString();
 	}
 
@@ -204,6 +227,17 @@ public final class CmConfig {
 		} catch (RuntimeException e) {
 			return null;
 		}
+	}
+
+	/** Everything, as text (for undo). */
+	public String snapshot() {
+		return COMPACT.toJson(this);
+	}
+
+	/** Puts a {@link #snapshot()} back into the live settings. */
+	public static void restore(String snapshot) {
+		instance = COMPACT.fromJson(snapshot, CmConfig.class).sanitize();
+		changed();
 	}
 
 	private static int clamp(int v, int min, int max) {
